@@ -196,7 +196,7 @@ function NewRun({ wsId }: { wsId: string }) {
     source === "google_maps" && !(num("radius") >= 1 && num("radius") <= 50) && "Radius: 1 to 50 miles (for a wider area, add a whole state or country)",
     source === "google_maps" && !(num("requests") >= 2 && num("requests") <= 100) && `${prospector ? "Searches" : "Google requests"}: 2 to 100`,
     prospector && !searches.length && "Your account has no searches allowed. Ask an admin.",
-    !(num("companies") >= 1 && num("companies") <= (existing ? 2000 : linkedin ? 200 : 100)) && `Companies: 1 to ${existing ? "2,000" : linkedin ? 200 : 100}`,
+    !(num("companies") >= 1 && num("companies") <= (linkedin ? 200 : 2000)) && `Companies: 1 to ${linkedin ? "200" : "2,000"}`,
     source === "google_maps" && n.minVerified !== "" && !(Number.isInteger(num("minVerified")) && num("minVerified") >= 1) &&
       "Minimum verified companies: a whole number from 1",
     source === "google_maps" && n.minVerified !== "" && num("minVerified") > num("companies") &&
@@ -382,7 +382,7 @@ function NewRun({ wsId }: { wsId: string }) {
             ? number("companies", "Companies", "Up to 2,000 a run. The rest wait for the next one.")
             : linkedin
               ? number("companies", "Companies to find", "Up to 200 a run, new ones only.")
-              : number("companies", "Companies to verify", "Of those found. The rest wait on the Companies page.")}
+              : number("companies", "Companies to verify", "Of those found, up to 2,000. The rest wait on the Companies page.")}
           {source === "google_maps" &&
             number(
               "minVerified",

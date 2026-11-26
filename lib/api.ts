@@ -1576,6 +1576,32 @@ export interface QuickstartPerson {
   industry: string | null
 }
 
+/** A company a run took, as a row of its companies table and CSV. */
+export interface QuickstartRunCompany {
+  id: string
+  name: string
+  domain: string | null
+  website: string | null
+  status: string
+  reason: string | null
+  score: number | null
+  summary: string | null
+  city: string | null
+  state: string | null
+  phone: string | null
+  linkedinUrl: string | null
+  instagramUrl: string | null
+  facebookUrl: string | null
+  twitterUrl: string | null
+  /** People found at it. */
+  people: number
+  verifiedAt: string | null
+  foundAt: string
+}
+
+export const fetchQuickstartCompanies = (workspaceId: string, runId: string) =>
+  api<QuickstartRunCompany[]>(`/quickstart/runs/${runId}/companies`, { workspaceId, fresh: true })
+
 export const fetchQuickstartPeople = (workspaceId: string, runId: string) =>
   api<QuickstartPerson[]>(`/quickstart/runs/${runId}/people`, { workspaceId })
 
