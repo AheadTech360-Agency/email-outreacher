@@ -1432,6 +1432,8 @@ export interface QuickstartSettings {
   googleRequests: number
   /** How many of the businesses found to verify. */
   companies: number
+  /** google_maps: when fewer than this many qualify, more of what the search found are verified until this many do. */
+  minVerified?: number | null
   peoplePerCompany: number
   titles: string[]
   findEmails: boolean

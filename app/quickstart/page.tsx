@@ -128,7 +128,7 @@ function NewRun({ wsId }: { wsId: string }) {
   const [terms, setTerms] = useState<string[]>([])
   const [places, setPlaces] = useState<string[]>([])
   const [titles, setTitles] = useState<string[]>([])
-  const [n, setN] = useState({ radius: "10", requests: "20", companies: "10", people: "2", leads: "20", posts: "5", limit: "" })
+  const [n, setN] = useState({ radius: "10", requests: "20", companies: "10", minVerified: "", people: "2", leads: "20", posts: "5", limit: "" })
   const [findEmails, setFindEmails] = useState(true)
   const [onlyWithEmail, setOnlyWithEmail] = useState(true)
   // The LinkedIn option's web searches: Brave (free, 1,000 a month) unless Google through Apify is chosen.
@@ -197,6 +197,10 @@ function NewRun({ wsId }: { wsId: string }) {
     source === "google_maps" && !(num("requests") >= 2 && num("requests") <= 100) && `${prospector ? "Searches" : "Google requests"}: 2 to 100`,
     prospector && !searches.length && "Your account has no searches allowed. Ask an admin.",
     !(num("companies") >= 1 && num("companies") <= (existing ? 2000 : linkedin ? 200 : 100)) && `Companies: 1 to ${existing ? "2,000" : linkedin ? 200 : 100}`,
+    source === "google_maps" && n.minVerified !== "" && !(Number.isInteger(num("minVerified")) && num("minVerified") >= 1) &&
+      "Minimum verified companies: a whole number from 1",
+    source === "google_maps" && n.minVerified !== "" && num("minVerified") > num("companies") &&
+      "Minimum verified companies can't be more than the companies to verify",
     !(num("people") >= 1 && num("people") <= 10) && "People per company: 1 to 10",
     !(num("leads") >= 1 && num("leads") <= 2000) && "Most leads: 1 to 2,000",
     !(num("posts") >= 0 && num("posts") <= 20) && "Posts per lead: 0 to 20",
@@ -216,7 +220,8 @@ function NewRun({ wsId }: { wsId: string }) {
       const run = await startQuickstart(wsId, {
         icpId: icp.id, source, smartListId: existing && listId !== "all" ? listId : null, findPeople,
         searchTerms: existing ? [] : terms, places: existing ? [] : places, radiusMiles: num("radius"), googleRequests: num("requests"),
-        companies: num("companies"), peoplePerCompany: num("people"), titles, findEmails, leads: num("leads"),
+        companies: num("companies"), minVerified: source === "google_maps" && n.minVerified !== "" ? num("minVerified") : null,
+        peoplePerCompany: num("people"), titles, findEmails, leads: num("leads"),
         onlyWithEmail, postsPerLead: noPosts ? 0 : num("posts"), maxPostAgeDays: icp.maxPostAgeDays ?? 60, spendLimitUsd: limit,
         webSearch: googleSearch ? "google" : "brave",
       })  // prettier-ignore
@@ -378,6 +383,14 @@ function NewRun({ wsId }: { wsId: string }) {
             : linkedin
               ? number("companies", "Companies to find", "Up to 200 a run, new ones only.")
               : number("companies", "Companies to verify", "Of those found. The rest wait on the Companies page.")}
+          {source === "google_maps" &&
+            number(
+              "minVerified",
+              "Minimum verified companies",
+              n.minVerified === ""
+                ? "Optional. If fewer qualify, more of those found are verified until this many do."
+                : `If fewer than ${num("minVerified")} qualify, more of those found are verified (about ${formatUsd(PRICE.verify)} each, within the spend limit).`,
+            )}
           {number("people", "People per company", existing ? "Those with an email first." : prospector ? "Found at each company." : "Found on LinkedIn.")}
           {number("leads", analysis ? "Most people" : "Most emails", analysis ? (noPosts ? "People kept for the analysis." : "People whose posts are read.") : "People who get an email.")}
           {!noPosts && number("posts", "Posts per person", analysis ? "0 skips reading posts." : "0 writes without posts.")}
