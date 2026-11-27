@@ -26,6 +26,7 @@ import {
   fetchQuickstartRun,
   queueEmails,
   endsWithAnalysis,
+  usesWebsitesOnly,
   resumeQuickstart,
   runWhere,
   stopQuickstart,
@@ -37,7 +38,7 @@ import { formatUsd, shortDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const STEPS: { key: QuickstartStepKey; label: string; what: string }[] = [
-  { key: "find", label: "Find companies", what: "A Google Maps or LinkedIn search, or the companies you already have" },
+  { key: "find", label: "Find companies", what: "A Google Maps, LinkedIn or web search, or the companies you already have" },
   { key: "google", label: "Search the web", what: "Each company's website, Instagram and Facebook, where LinkedIn didn't give them (Brave, or Google through Apify)" },
   { key: "research", label: "Verify companies", what: "Reads each website and Instagram, checks the ICP's rule, scores the fit" },
   { key: "website", label: "Read websites", what: "The websites not read yet: free, no AI" },
@@ -48,6 +49,14 @@ const STEPS: { key: QuickstartStepKey; label: string; what: string }[] = [
   { key: "write", label: "Write emails", what: "One email each, from your templates; they wait for your review" },
   { key: "analysis", label: "Analyse companies and people", what: "On each qualified company and its people: what they do, what they post, the hooks to use" },
 ]
+
+/** A run that uses websites only (the web option, or Google Maps with the LinkedIn switch off): no Instagram, no profiles,
+ * no posts. */
+const SITE_ONLY_STEPS: Partial<Record<QuickstartStepKey, { label?: string; what: string }>> = {
+  research: { what: "Reads each website, checks the ICP's rule, scores the fit" },
+  people: { label: "Find contacts on websites", what: "The email each qualified company lists on its own website" },
+  posts: { what: "Not read: this run uses websites only" },
+}
 
 /** A Prospector's steps: what each does, not which tool does it. */
 const PLAIN_STEPS: Partial<Record<QuickstartStepKey, { label?: string; what: string }>> = {
@@ -280,7 +289,15 @@ function Summary({ run }: { run: QuickstartDetail }) {
 
 function Steps({ run }: { run: QuickstartDetail }) {
   const plain = usePlain()
-  const steps = plain ? STEPS.map((s) => ({ ...s, ...PLAIN_STEPS[s.key] })) : STEPS
+  const siteOnly = usesWebsitesOnly(run.settings)
+  const steps = STEPS.map((s) => ({
+    ...s,
+    ...(plain ? PLAIN_STEPS[s.key] : {}),
+    ...(siteOnly ? SITE_ONLY_STEPS[s.key] : {}),
+    ...(run.settings.source === "web" && s.key === "find"
+      ? { what: plain ? "Companies from web search results for your search words, kept when they're a business's own website" : "Web search results for your search words, kept when they're a business's own website (Brave)" }
+      : {}),
+  }))
   return (
     <section className="space-y-3">
       <h2 className="text-base font-semibold">Steps</h2>

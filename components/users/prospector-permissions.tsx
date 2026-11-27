@@ -13,6 +13,7 @@ const GROUPS: { key: Key; title: string; hint: string; options: { value: string;
     options: [
       { value: "google_maps", label: "Google Maps", detail: "Local businesses in the places they pick" },
       { value: "linkedin", label: "LinkedIn", detail: "Company profiles that match the ICP" },
+      { value: "web", label: "Web search", detail: "Companies from web search results, read from their own websites only: no LinkedIn, no Instagram, no posts" },
     ],
   },
   {

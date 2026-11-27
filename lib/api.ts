@@ -742,7 +742,7 @@ export const fetchLeadPosts = (
 
 export type PipelineStatus = "found" | "review" | "qualified" | "not_fit" | "error"
 
-export type CompanySource = "lead_intel" | "apollo" | "google_maps" | "linkedin"
+export type CompanySource = "lead_intel" | "apollo" | "google_maps" | "linkedin" | "web"
 
 export interface PipelineCompany {
   archived: boolean
@@ -1416,7 +1416,10 @@ export type QuickstartStepKey = "find" | "google" | "research" | "website" | "pe
 export interface QuickstartSettings {
   /** google_maps: search for new companies. existing: companies already here (imported) no one has written to.
    * linkedin: find them on LinkedIn, search the web, verify, find people, read posts, and end with a brief on each. */
-  source?: "google_maps" | "existing" | "linkedin"
+  source?: "google_maps" | "existing" | "linkedin" | "web"
+  /** google_maps: look up each company's people on LinkedIn (Apify). Off: the only contact is the email on the company's
+   * website and nothing uses Apify (no LinkedIn, no Instagram, no posts). The web option is always so. */
+  linkedinPeople?: boolean
   /** existing: only the companies in this smart list. */
   smartListId?: string | null
   /** A Prospector started it: its screens name no tools or sources. */
@@ -1501,6 +1504,9 @@ export const startQuickstart = (workspaceId: string, body: QuickstartSettings & 
   api<QuickstartRun>("/quickstart/runs", { workspaceId, method: "POST", body })
 
 /** What a run worked on, in a few words: its search, or the companies it was given. */
+/** Runs that use no Apify at all: the web option, and a Google Maps run with the LinkedIn switch off. Websites only. */
+export const usesWebsitesOnly = (s: QuickstartSettings) => s.source === "web" || ((s.source ?? "google_maps") === "google_maps" && s.linkedinPeople === false)
+
 /** Runs that end with an analysis instead of emails: the LinkedIn option, and every Prospector's run. */
 export const endsWithAnalysis = (s: QuickstartSettings) => s.source === "linkedin" || !!s.prospector
 
@@ -1509,7 +1515,9 @@ export const runWhere = (s: QuickstartSettings) =>
     ? "Companies you already have"
     : s.source === "linkedin"
       ? `${s.prospector ? "Search" : "LinkedIn"}: ${s.searchTerms.join(", ")}${s.places.length ? ` in ${s.places.join("; ")}` : ""}`
-      : `${s.prospector ? "Search: " : ""}${s.searchTerms.join(", ")} around ${s.places.join("; ")}`
+      : s.source === "web"
+        ? `${s.prospector ? "Search" : "Web"}: ${s.searchTerms.join(", ")}${s.places.length ? ` in ${s.places.join("; ")}` : ""}`
+        : `${s.prospector ? "Search: " : ""}${s.searchTerms.join(", ")} around ${s.places.join("; ")}`
 
 /** A company a run analysed (LinkedIn, or any Prospector's): its data, links, latest posts and brief. */
 export interface CompanyBrief {
