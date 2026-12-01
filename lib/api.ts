@@ -514,10 +514,13 @@ export interface Exclusion {
   id: string
   keyType: ExclusionKeyType
   keyValue: string
-  reason: ExclusionReason
+  /** "unsubscribed" too: added by Coldbrew's own sending when a lead unsubscribes (never picked by hand). */
+  reason: ExclusionReason | "unsubscribed"
   businessName: string
   note: string
   createdAt: string
+  /** Where it came from (unsubscribe_link, reply_classification, manual); null for entries made before. */
+  source?: string | null
 }
 
 export const fetchExclusions = () => api<Exclusion[]>("/exclusions")

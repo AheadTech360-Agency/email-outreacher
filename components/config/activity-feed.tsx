@@ -35,6 +35,11 @@ export function ActivityFeed({ items, showCampaign = true, empty }: { items: Act
                 {a.leadEmail && a.leadEmail !== a.leadName && <span className="truncate text-muted-foreground">{a.leadEmail}</span>}
               </p>
               {a.subject && <p className="mt-0.5 truncate text-[12.5px] leading-[18px] text-foreground/80">{a.subject}</p>}
+              {(a.variant || a.subsequence) && (
+                <p className="mt-0.5 text-[12px] text-muted-foreground">
+                  {a.subsequence ? `Subsequence: ${a.subsequence}` : `Variant ${a.variant}`}
+                </p>
+              )}
               {a.detail && <p className="line-clamp-2 text-[12.5px] leading-[18px] text-muted-foreground">{a.detail}</p>}
               <p className="mt-1 text-[12px] text-muted-foreground">
                 {[showCampaign && a.campaign, a.mailbox && `via ${a.mailbox}`].filter(Boolean).join(", ")}

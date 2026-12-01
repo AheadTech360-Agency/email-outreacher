@@ -3,6 +3,10 @@
 import { useState, type FormEvent, type ReactNode } from "react"
 import { toast } from "sonner"
 import { LoadError } from "@/components/config/load-error"
+import { ApiKeysPanel } from "@/components/config/security/api-keys"
+import { SessionsPanel } from "@/components/config/security/sessions"
+import { TeamPanel } from "@/components/config/security/team"
+import { WebhooksPanel } from "@/components/config/security/webhooks"
 import { Page } from "@/components/config/shell"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -11,6 +15,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type OwnSettings, type OwnSettingsOut, canManage, errorText, fetchOwnSettings, saveOwnSettings, useApi, warmupTargetToAll } from "@/lib/config-api"
 import { useSession } from "@/lib/config-session"
 import { cn } from "@/lib/utils"
@@ -25,11 +30,43 @@ const ZONES = [
 ] as const
 const DAYS = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"]] as const
 
+const TABS = ["sending", "security", "team", "api", "webhooks"] as const
+type Tab = (typeof TABS)[number]
+
 export default function SettingsPage() {
+  const { workspaceId, me } = useSession()
+  const admin = me?.role === "admin"
+  // From the address (?tab=security): a link can open a tab. Admin-only tabs fall back to Sending for others.
+  const [tab, setTab] = useState<Tab>(() => {
+    const asked = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null
+    return (TABS as readonly string[]).includes(asked ?? "") ? (asked as Tab) : "sending"
+  })
+  const shown: Tab = !admin && (tab === "api" || tab === "webhooks") ? "sending" : tab
+  return (
+    <Page title="Settings" description="Sending limits and warm-up for this workspace, where you're signed in, the team, and (for admins) API keys and webhooks.">
+      <Tabs value={shown} onValueChange={(v) => setTab(v as Tab)}>
+        <TabsList className="h-auto max-w-full flex-wrap justify-start">
+          <TabsTrigger value="sending">Sending</TabsTrigger>
+          <TabsTrigger value="security">Security</TabsTrigger>
+          <TabsTrigger value="team">Team</TabsTrigger>
+          {admin && <TabsTrigger value="api">API</TabsTrigger>}
+          {admin && <TabsTrigger value="webhooks">Webhooks</TabsTrigger>}
+        </TabsList>
+        <TabsContent value="sending" className="pt-4"><SendingSettings /></TabsContent>
+        <TabsContent value="security" className="pt-4">{workspaceId && <SessionsPanel wsId={workspaceId} />}</TabsContent>
+        <TabsContent value="team" className="pt-4">{workspaceId && <TeamPanel wsId={workspaceId} admin={admin} myEmail={me?.email} />}</TabsContent>
+        {admin && <TabsContent value="api" className="pt-4">{workspaceId && <ApiKeysPanel wsId={workspaceId} />}</TabsContent>}
+        {admin && <TabsContent value="webhooks" className="pt-4">{workspaceId && <WebhooksPanel wsId={workspaceId} />}</TabsContent>}
+      </Tabs>
+    </Page>
+  )
+}
+
+function SendingSettings() {
   const { workspaceId } = useSession()
   const settings = useApi(() => (workspaceId ? fetchOwnSettings(workspaceId) : Promise.resolve(null)), [workspaceId])
   return (
-    <Page title="Settings" description="This workspace's sending limits, how its mailboxes warm up, and LinkedIn and Instagram limits. Mailboxes and social accounts can each have their own; new ones start from these.">
+    <>
       {settings.error && !settings.data ? (
         <LoadError message={settings.error} onRetry={settings.reload} />
       ) : !settings.data || !workspaceId ? (
@@ -40,7 +77,7 @@ export default function SettingsPage() {
       ) : (
         <SettingsForm key={JSON.stringify(settings.data)} wsId={workspaceId} initial={settings.data} onSaved={settings.setData} />
       )}
-    </Page>
+    </>
   )
 }
 

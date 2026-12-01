@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The E2E harness's separate build output (NEXT_DIST_DIR, specs/001-sending-e2e-harness).
+    ".next-e2e/**",
   ]),
 ]);
 

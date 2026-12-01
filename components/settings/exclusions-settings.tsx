@@ -128,7 +128,8 @@ export function ExclusionsSettings() {
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{e.businessName || e.keyValue}</div>
                 <div className="truncate text-[13px] text-muted-foreground">
-                  {KEY_LABEL[e.keyType]}: {e.keyValue} · {EXCLUSION_REASON_LABEL[e.reason]}
+                  {KEY_LABEL[e.keyType]}: {e.keyValue} · {e.reason === "unsubscribed" ? "Unsubscribed" : EXCLUSION_REASON_LABEL[e.reason]}
+                  {e.source && e.source !== "manual" ? ` · ${e.source === "unsubscribe_link" ? "via the unsubscribe link" : "replied asking to stop"}` : ""}
                   {e.note ? ` · ${e.note}` : ""}
                 </div>
               </div>

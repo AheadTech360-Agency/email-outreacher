@@ -11,7 +11,8 @@ import { authConfigured } from "@/lib/supabase"
 import { StoreProvider } from "@/lib/store"
 
 // The one page anyone can open.
-const PUBLIC = ["/login"]
+// /unsubscribe: the page an email's unsubscribe link opens; the lead never signs in (specs/002-sending-rules US3).
+const PUBLIC = ["/login", "/unsubscribe"]
 // A Prospector's pages: Quick Start, Companies, People, Smart lists, Products, and an ICP's definition (not its leads,
 // prompts or review).
 const PROSPECTOR_PAGES = [
