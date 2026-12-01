@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import { fetchQuickstartLimits, fetchQuickstartRuns, fetchSmartLists, endsWithAnalysis, runWhere, startQuickstart, useApi } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import { ENRICH_COST } from "@/lib/costs"
@@ -26,7 +27,7 @@ import { isProspector } from "@/lib/roles"
 import { useStore } from "@/lib/store"
 import { DEFAULT_PERMISSIONS, type ICP } from "@/lib/types"
 
-const SEARCHES = ["google_maps", "linkedin"] as const
+const SEARCHES = ["google_maps", "linkedin", "web"] as const
 
 // What each step costs, at the prices Coldbrew uses elsewhere (Google Maps, Apify on the Bronze plan, Claude Haiku).
 const PRICE = {
@@ -36,6 +37,7 @@ const PRICE = {
   instagramProfile: ENRICH_COST.instagram,
   linkedinPage: ENRICH_COST.linkedinCompany,
   verify: 0.004, // website (free) + Instagram profile + Claude's score
+  verifySite: 0.001, // the website (free) + Claude's score only: no Apify
   linkedinCompany: 0.02, // the LinkedIn actor's start fee, once per company
   linkedinPerson: 0.003,
   linkedinPersonWithEmail: 0.012,
@@ -116,10 +118,16 @@ function NewRun({ wsId }: { wsId: string }) {
   const limits = useApi(() => (prospector ? fetchQuickstartLimits(wsId) : Promise.resolve(null)), [wsId, prospector])
   const cap = limits.data?.spendLimitUsd ?? null
   const ready = icps.filter((i) => i.enabled && hasOffer(i))
-  const [picked, setSource] = useState<"google_maps" | "existing" | "linkedin">("google_maps")
+  const [picked, setSource] = useState<"google_maps" | "existing" | "linkedin" | "web">("google_maps")
   const source = prospector ? (searches.find((s) => s === picked) ?? searches[0] ?? "linkedin") : picked
   const existing = source === "existing"
   const linkedin = source === "linkedin"
+  const web = source === "web"
+  // Google Maps and the web option find more companies than are verified, so more can be verified when too few qualify.
+  const pooled = source === "google_maps" || web
+  // On: people come from LinkedIn (Apify). Off: only the email on each company's website, and nothing uses Apify.
+  const [linkedinPeople, setLinkedinPeople] = useState(true)
+  const siteOnly = web || (source === "google_maps" && !linkedinPeople)
   const lists = useApi(() => (prospector ? Promise.resolve(null) : fetchSmartLists(wsId, "company")), [wsId, prospector])
   const [listId, setListId] = useState("all")
   const [findPeople, setFindPeople] = useState(true)
@@ -128,7 +136,7 @@ function NewRun({ wsId }: { wsId: string }) {
   const [terms, setTerms] = useState<string[]>([])
   const [places, setPlaces] = useState<string[]>([])
   const [titles, setTitles] = useState<string[]>([])
-  const [n, setN] = useState({ radius: "10", requests: "20", companies: "10", people: "2", leads: "20", posts: "5", limit: "" })
+  const [n, setN] = useState({ radius: "10", requests: "20", companies: "10", minVerified: "", people: "2", leads: "20", posts: "5", limit: "" })
   const [findEmails, setFindEmails] = useState(true)
   const [onlyWithEmail, setOnlyWithEmail] = useState(true)
   // The LinkedIn option's web searches: Brave (free, 1,000 a month) unless Google through Apify is chosen.
@@ -149,7 +157,15 @@ function NewRun({ wsId }: { wsId: string }) {
   const people = num("companies") * num("people")
   const leads = Math.min(num("leads"), people)
   const peopleCost = num("companies") * PRICE.linkedinCompany + people * (findEmails ? PRICE.linkedinPersonWithEmail : PRICE.linkedinPerson)
-  const lines = linkedin
+  const lines = siteOnly
+    ? [
+        web
+          ? { step: prospector ? "Find companies from web search results (free)" : "Find companies with web searches (Brave, free: up to 1,000 a month)", cost: 0 }
+          : { step: prospector ? "Find companies" : "Find companies (Google Maps)", cost: num("requests") * PRICE.googleRequest },
+        { step: `Verify ${num("companies")} companies from their websites`, cost: num("companies") * PRICE.verifySite },
+        { step: "Contacts: the email each website lists", cost: 0 },
+      ]
+    : linkedin
     ? [
         { step: `Find ${num("companies")} companies${prospector ? "" : " on LinkedIn"}`, cost: num("companies") * PRICE.linkedinSearch },
         googleSearch
@@ -178,7 +194,7 @@ function NewRun({ wsId }: { wsId: string }) {
         { step: `Verify ${num("companies")} companies`, cost: num("companies") * PRICE.verify },
         { step: `Find up to ${people} people${findEmails ? " and their emails" : ""}`, cost: peopleCost },
       ]
-  if (!noPosts) lines.push({ step: `Read up to ${num("posts")} posts for ${leads} people`, cost: leads * num("posts") * PRICE.post })
+  if (!noPosts && !siteOnly) lines.push({ step: `Read up to ${num("posts")} posts for ${leads} people`, cost: leads * num("posts") * PRICE.post })
   // The LinkedIn option, and any Prospector's run, ends with a brief per company; the others write the emails.
   const analysis = linkedin || prospector
   lines.push(analysis ? { step: `Analyse ${num("companies")} companies and their people: hooks to use`, cost: num("companies") * PRICE.brief }
@@ -194,12 +210,16 @@ function NewRun({ wsId }: { wsId: string }) {
     !existing && !terms.length && "Add a search term",
     source === "google_maps" && !places.length && "Add a place",
     source === "google_maps" && !(num("radius") >= 1 && num("radius") <= 50) && "Radius: 1 to 50 miles (for a wider area, add a whole state or country)",
-    source === "google_maps" && !(num("requests") >= 2 && num("requests") <= 100) && `${prospector ? "Searches" : "Google requests"}: 2 to 100`,
+    pooled && !(num("requests") >= 2 && num("requests") <= 100) && `${prospector || web ? "Searches" : "Google requests"}: 2 to 100`,
     prospector && !searches.length && "Your account has no searches allowed. Ask an admin.",
-    !(num("companies") >= 1 && num("companies") <= (existing ? 2000 : linkedin ? 200 : 100)) && `Companies: 1 to ${existing ? "2,000" : linkedin ? 200 : 100}`,
-    !(num("people") >= 1 && num("people") <= 10) && "People per company: 1 to 10",
+    !(num("companies") >= 1 && num("companies") <= (linkedin ? 200 : 2000)) && `Companies: 1 to ${linkedin ? "200" : "2,000"}`,
+    pooled && n.minVerified !== "" && !(Number.isInteger(num("minVerified")) && num("minVerified") >= 1) &&
+      "Minimum verified companies: a whole number from 1",
+    pooled && n.minVerified !== "" && num("minVerified") > num("companies") &&
+      "Minimum verified companies can't be more than the companies to verify",
+    !siteOnly && !(num("people") >= 1 && num("people") <= 10) && "People per company: 1 to 10",
     !(num("leads") >= 1 && num("leads") <= 2000) && "Most leads: 1 to 2,000",
-    !(num("posts") >= 0 && num("posts") <= 20) && "Posts per lead: 0 to 20",
+    !siteOnly && !(num("posts") >= 0 && num("posts") <= 20) && "Posts per lead: 0 to 20",
     !(limit > 0 && limit <= 500) && "Spend limit: above $0, up to $500",
     cap !== null && limit > cap && `Spend limit: your runs can spend at most ${formatUsd(cap)}`,
     // The backend refuses the same: a run is checked against its limit between steps, so it must fit at its worst.
@@ -216,8 +236,10 @@ function NewRun({ wsId }: { wsId: string }) {
       const run = await startQuickstart(wsId, {
         icpId: icp.id, source, smartListId: existing && listId !== "all" ? listId : null, findPeople,
         searchTerms: existing ? [] : terms, places: existing ? [] : places, radiusMiles: num("radius"), googleRequests: num("requests"),
-        companies: num("companies"), peoplePerCompany: num("people"), titles, findEmails, leads: num("leads"),
-        onlyWithEmail, postsPerLead: noPosts ? 0 : num("posts"), maxPostAgeDays: icp.maxPostAgeDays ?? 60, spendLimitUsd: limit,
+        companies: num("companies"), minVerified: pooled && n.minVerified !== "" ? num("minVerified") : null,
+        linkedinPeople: source === "google_maps" ? linkedinPeople : true,
+        peoplePerCompany: num("people"), titles, findEmails, leads: num("leads"),
+        onlyWithEmail, postsPerLead: noPosts || siteOnly ? 0 : num("posts"), maxPostAgeDays: icp.maxPostAgeDays ?? 60, spendLimitUsd: limit,
         webSearch: googleSearch ? "google" : "brave",
       })  // prettier-ignore
       toast.success("Quick Start is running", { description: "You can leave this page: it carries on in the background." })
@@ -241,11 +263,12 @@ function NewRun({ wsId }: { wsId: string }) {
       <h2 className="text-base font-semibold">New run</h2>
 
       {!prospector && (
-      <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Which companies">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label="Which companies">
         {([
           ["google_maps", "Find new companies", "Search Google Maps, verify what it finds, then find the people there."],
           ["existing", "Use companies I already have", "The ones you imported: already verified, and their people came with them."],
           ["linkedin", "Find on LinkedIn", "Search LinkedIn, find their websites and socials, verify, find the people, then get a brief on each with the hooks to use."],
+          ["web", "Find on the web", "Web searches only. Keeps each company's own website, verifies from it, and uses the email it lists. No Apify, no LinkedIn, no posts."],
         ] as const).map(([key, title, hint]) => (
           <button
             key={key}
@@ -262,11 +285,12 @@ function NewRun({ wsId }: { wsId: string }) {
       </div>
       )}
       {prospector && searches.length > 1 && (
-        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Which search">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Which search">
           {([
             ["google_maps", "Search local businesses", "Businesses around the places you pick: verify them, find their people, then get an analysis of each."],
             ["linkedin", "Search company profiles", "Companies that match the ICP, with their websites and socials: verify them, find their people, then get an analysis of each."],
-          ] as const).map(([key, title, hint]) => (
+            ["web", "Search the web", "Companies from web search results, read from their own websites only: the contact is the email each site lists, then an analysis of each."],
+          ] as const).filter(([key]) => searches.some((s) => s === key)).map(([key, title, hint]) => (
             <button
               key={key}
               type="button"
@@ -285,7 +309,9 @@ function NewRun({ wsId }: { wsId: string }) {
         <p className="text-sm text-muted-foreground">
           {source === "google_maps"
             ? "Find local businesses around the places you pick, verify them, find their people, then get an analysis of each company and its people."
-            : "Find companies, their websites and socials, verify them, find their people, then get an analysis of each company and its people, with the hooks to use."}
+            : web
+              ? "Find companies from web search results, read from their own websites only: the contact is the email each site lists, then an analysis of each."
+              : "Find companies, their websites and socials, verify them, find their people, then get an analysis of each company and its people, with the hooks to use."}
         </p>
       )}
 
@@ -340,17 +366,19 @@ function NewRun({ wsId }: { wsId: string }) {
       ) : (
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="qs-terms">2. What to search {prospector ? "" : linkedin ? "LinkedIn " : "Google Maps "}for</Label>
+          <Label htmlFor="qs-terms">2. What to search {prospector ? "" : linkedin ? "LinkedIn " : web ? "the web " : "Google Maps "}for</Label>
           <TagInput id="qs-terms" value={terms} onChange={setTerms} placeholder="screen printing" />
           <p className="text-xs text-muted-foreground">
-            {linkedin ? (prospector ? "Searched one after another until the limit." : "Searched on LinkedIn one after another until the limit.") : prospector ? "What you'd type into a map search." : "What you'd type into Google Maps."} Press Enter after each.
+            {linkedin ? (prospector ? "Searched one after another until the limit." : "Searched on LinkedIn one after another until the limit.") : web ? "What you'd type into a search engine, like screen printing. Each is searched in each place." : prospector ? "What you'd type into a map search." : "What you'd type into Google Maps."} Press Enter after each.
           </p>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="qs-places">Where{linkedin ? " (optional)" : ""}</Label>
+          <Label htmlFor="qs-places">Where{linkedin || web ? " (optional)" : ""}</Label>
           <TagInput places id="qs-places" value={places} onChange={setPlaces} placeholder="Austin, TX" />
           <p className="text-xs text-muted-foreground">
-            {linkedin
+            {web
+              ? "Cities or countries anywhere, like Austin, TX or Karachi. Empty searches everywhere."
+              : linkedin
               ? prospector ? "Cities, states or countries, like Austin or United States. Empty searches everywhere."
                 : "Cities, states or countries as LinkedIn names them, like Austin or United States. Empty searches everywhere."
               : "Cities or postcodes anywhere, like Austin, TX or Karachi, or a whole state or country (searched in full)."}{" "}
@@ -358,6 +386,26 @@ function NewRun({ wsId }: { wsId: string }) {
           </p>
         </div>
       </div>
+      )}
+
+      {source === "google_maps" && (
+        <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+          <div className="space-y-0.5">
+            <Label htmlFor="qs-linkedin-people" className="text-sm font-medium">
+              {prospector ? "Look up each company's people" : "Find people on LinkedIn (Apify)"}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {linkedinPeople
+                ? prospector
+                  ? "On: people are looked up at each qualified company, then their posts can be read."
+                  : "On: people come from LinkedIn, paid per profile, then their posts can be read."
+                : prospector
+                  ? "Off: the only contact is the email on the company's website. No extra lookups and no posts."
+                  : "Off: the only contact is the email on the company's website. Nothing uses Apify: no LinkedIn, no Instagram, no posts."}
+            </p>
+          </div>
+          <Switch id="qs-linkedin-people" checked={linkedinPeople} onCheckedChange={setLinkedinPeople} aria-label="Find people on LinkedIn" />
+        </div>
       )}
 
       <div>
@@ -373,17 +421,40 @@ function NewRun({ wsId }: { wsId: string }) {
                 : "Each finds up to 20 businesses.",
               num("requests") < requestsNeeded,
             )}
+          {web &&
+            number(
+              "requests",
+              "Searches",
+              prospector
+                ? "Each finds up to 20 results; only a business's own website is kept."
+                : "Each is one Brave search of up to 20 results, about half a business's own website. Free up to 1,000 a month, counted across all runs.",
+            )}
           {existing
             ? number("companies", "Companies", "Up to 2,000 a run. The rest wait for the next one.")
             : linkedin
               ? number("companies", "Companies to find", "Up to 200 a run, new ones only.")
-              : number("companies", "Companies to verify", "Of those found. The rest wait on the Companies page.")}
-          {number("people", "People per company", existing ? "Those with an email first." : prospector ? "Found at each company." : "Found on LinkedIn.")}
+              : number("companies", "Companies to verify", "Of those found, up to 2,000. The rest wait on the Companies page.")}
+          {pooled &&
+            number(
+              "minVerified",
+              "Minimum verified companies",
+              n.minVerified === ""
+                ? "Optional. If fewer qualify, more of those found are verified until this many do."
+                : `If fewer than ${num("minVerified")} qualify, more of those found are verified (about ${formatUsd(siteOnly ? PRICE.verifySite : PRICE.verify)} each, within the spend limit).`,
+            )}
+          {!siteOnly && number("people", "People per company", existing ? "Those with an email first." : prospector ? "Found at each company." : "Found on LinkedIn.")}
           {number("leads", analysis ? "Most people" : "Most emails", analysis ? (noPosts ? "People kept for the analysis." : "People whose posts are read.") : "People who get an email.")}
-          {!noPosts && number("posts", "Posts per person", analysis ? "0 skips reading posts." : "0 writes without posts.")}
+          {!noPosts && !siteOnly && number("posts", "Posts per person", analysis ? "0 skips reading posts." : "0 writes without posts.")}
         </div>
       </div>
 
+      {siteOnly ? (
+        <p className="text-xs text-muted-foreground">
+          {prospector
+            ? "The contact at each company is the email its website lists, so there are no job titles or lookups to set."
+            : "The contact at each company is the email its website lists, so there are no job titles, LinkedIn lookups or posts to set."}
+        </p>
+      ) : (
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="qs-titles">Job titles to reach</Label>
@@ -416,6 +487,7 @@ function NewRun({ wsId }: { wsId: string }) {
           )}
         </div>
       </div>
+      )}
 
       <div className="space-y-3">
         <p className="text-sm font-medium">4. What it can cost</p>

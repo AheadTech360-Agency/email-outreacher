@@ -141,6 +141,11 @@ function Pipeline({ wsId, initialIcp }: { wsId: string; initialIcp: string }) {
   const matching = useApi(() => (selected.size ? fetchMatchingCompanies(wsId, filters) : Promise.resolve(null)), [wsId, filters, selected.size > 0])
   const icpName = new Map((icps.data ?? []).map((i) => [i.id, i.name]))
   const counts = companies.data?.counts ?? {}
+  // Companies per ICP: kept while the next page loads, so the picker's numbers don't flicker.
+  const icpCountsNow = companies.data?.icpCounts
+  const [icpCounts, setIcpCounts] = useState<Record<string, number>>({})
+  if (icpCountsNow && icpCountsNow !== icpCounts && JSON.stringify(icpCountsNow) !== JSON.stringify(icpCounts)) setIcpCounts(icpCountsNow)
+  const totalAcrossIcps = Object.values(icpCounts).reduce((a, b) => a + b, 0)
   const total = companies.data?.total ?? 0
   const shown: CompanyRow[] = companies.data?.items ?? []
   const current = page
@@ -246,10 +251,12 @@ function Pipeline({ wsId, initialIcp }: { wsId: string; initialIcp: string }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All ICPs</SelectItem>
+            <SelectItem value="all">
+              All ICPs <span className="text-muted-foreground tabular-nums">({totalAcrossIcps.toLocaleString()})</span>
+            </SelectItem>
             {icps.data.map((i) => (
               <SelectItem key={i.id} value={i.id}>
-                {i.name}
+                {i.name} <span className="text-muted-foreground tabular-nums">({(icpCounts[i.id] ?? 0).toLocaleString()})</span>
               </SelectItem>
             ))}
           </SelectContent>

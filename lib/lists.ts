@@ -37,6 +37,8 @@ export interface CompaniesPage {
   total: number
   counts: Partial<Record<"all" | PipelineStatus, number>>
   sources: string[]
+  /** Companies per ICP id ("none": no ICP), under the archive filter: what the ICP picker shows beside each name. */
+  icpCounts?: Record<string, number>
 }
 
 /** What selecting a company and the bulk actions read. */

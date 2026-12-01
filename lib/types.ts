@@ -250,7 +250,7 @@ export type Role = "prospector" | "sales" | "management" | "admin"
 /** What an admin lets a Prospector do. */
 export interface ProspectorPermissions {
   /** Which searches they may start. */
-  search: ("google_maps" | "linkedin")[]
+  search: ("google_maps" | "linkedin" | "web")[]
   /** Whose posts their runs read. */
   posts: ("linkedin" | "instagram")[]
   /** What the analysis reads about each company and its people. */

@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog"
 import { EmptyState } from "@/components/empty-state"
 import { ManagerOnly } from "@/components/manager-only"
 import { safeHref } from "@/components/column-picker"
+import { RunCompanies } from "@/components/quickstart/run-companies"
 import { RunPeople } from "@/components/quickstart/run-people"
 import { usePlain } from "@/components/say"
 import { PageHeader } from "@/components/page-header"
@@ -24,8 +25,8 @@ import {
   fetchQuickstartBriefs,
   fetchQuickstartRun,
   queueEmails,
-  decideCompanies,
   endsWithAnalysis,
+  usesWebsitesOnly,
   resumeQuickstart,
   runWhere,
   stopQuickstart,
@@ -37,7 +38,7 @@ import { formatUsd, shortDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const STEPS: { key: QuickstartStepKey; label: string; what: string }[] = [
-  { key: "find", label: "Find companies", what: "A Google Maps or LinkedIn search, or the companies you already have" },
+  { key: "find", label: "Find companies", what: "A Google Maps, LinkedIn or web search, or the companies you already have" },
   { key: "google", label: "Search the web", what: "Each company's website, Instagram and Facebook, where LinkedIn didn't give them (Brave, or Google through Apify)" },
   { key: "research", label: "Verify companies", what: "Reads each website and Instagram, checks the ICP's rule, scores the fit" },
   { key: "website", label: "Read websites", what: "The websites not read yet: free, no AI" },
@@ -49,6 +50,14 @@ const STEPS: { key: QuickstartStepKey; label: string; what: string }[] = [
   { key: "analysis", label: "Analyse companies and people", what: "On each qualified company and its people: what they do, what they post, the hooks to use" },
 ]
 
+/** A run that uses websites only (the web option, or Google Maps with the LinkedIn switch off): no Instagram, no profiles,
+ * no posts. */
+const SITE_ONLY_STEPS: Partial<Record<QuickstartStepKey, { label?: string; what: string }>> = {
+  research: { what: "Reads each website, checks the ICP's rule, scores the fit" },
+  people: { label: "Find contacts on websites", what: "The email each qualified company lists on its own website" },
+  posts: { what: "Not read: this run uses websites only" },
+}
+
 /** A Prospector's steps: what each does, not which tool does it. */
 const PLAIN_STEPS: Partial<Record<QuickstartStepKey, { label?: string; what: string }>> = {
   find: { what: "Companies matching your search words" },
@@ -56,13 +65,6 @@ const PLAIN_STEPS: Partial<Record<QuickstartStepKey, { label?: string; what: str
   research: { what: "Reads each website, checks the ICP's rule, scores the fit" },
   people: { label: "Find people", what: "The people at the qualified companies, with their work emails where found" },
   posts: { what: "Their recent posts, for the hooks" },
-}
-const COMPANY: Record<string, { label: string; tone: PillTone }> = {
-  found: { label: "To verify", tone: "neutral" },
-  review: { label: "To approve", tone: "warning" },
-  qualified: { label: "Qualified", tone: "positive" },
-  not_fit: { label: "Not a fit", tone: "warning" },
-  error: { label: "Couldn't finish", tone: "negative" },
 }
 const DRAFT: Record<string, { label: string; tone: PillTone }> = {
   draft: { label: "To review", tone: "info" },
@@ -138,7 +140,7 @@ function Run({ wsId, runId }: { wsId: string; runId: string }) {
         <Summary run={r} />
         <Steps run={r} />
         {endsWithAnalysis(r.settings) ? <Briefs wsId={wsId} run={r} /> : <Drafts wsId={wsId} run={r} onChanged={run.reload} />}
-        <Companies wsId={wsId} run={r} onChanged={run.reload} />
+        <RunCompanies wsId={wsId} run={r} onChanged={run.reload} />
         <RunPeople wsId={wsId} run={r} />
         <p className="text-sm">
           <Link href="/quickstart" className="underline">
@@ -287,7 +289,15 @@ function Summary({ run }: { run: QuickstartDetail }) {
 
 function Steps({ run }: { run: QuickstartDetail }) {
   const plain = usePlain()
-  const steps = plain ? STEPS.map((s) => ({ ...s, ...PLAIN_STEPS[s.key] })) : STEPS
+  const siteOnly = usesWebsitesOnly(run.settings)
+  const steps = STEPS.map((s) => ({
+    ...s,
+    ...(plain ? PLAIN_STEPS[s.key] : {}),
+    ...(siteOnly ? SITE_ONLY_STEPS[s.key] : {}),
+    ...(run.settings.source === "web" && s.key === "find"
+      ? { what: plain ? "Companies from web search results for your search words, kept when they're a business's own website" : "Web search results for your search words, kept when they're a business's own website (Brave)" }
+      : {}),
+  }))
   return (
     <section className="space-y-3">
       <h2 className="text-base font-semibold">Steps</h2>
@@ -532,6 +542,13 @@ function BriefCard({ company: c, open }: { company: CompanyBrief; open: boolean 
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
         <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
         <span className="font-medium">{c.name}</span>
+        <Link
+          href={`/companies/${c.id}`}
+          className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={(e) => e.stopPropagation()}
+        >
+          Open company
+        </Link>
         {c.score !== null && <Pill tone="positive">Score {c.score}</Pill>}
         <span className="text-xs text-muted-foreground">{facts.join(" · ")}</span>
       </summary>
@@ -649,79 +666,6 @@ function BriefList({ title, items }: { title: string; items: string[] }) {
         ))}
       </ul>
     </div>
-  )
-}
-
-function Companies({ wsId, run, onChanged }: { wsId: string; run: QuickstartDetail; onChanged: () => void }) {
-  const [busy, setBusy] = useState("")
-  if (!run.companies.length) return null
-  const waiting = run.companies.filter((c) => c.status === "review")
-  const decide = async (ids: string[], status: "qualified" | "not_fit") => {
-    setBusy(ids.length === 1 ? ids[0] : "all")
-    try {
-      await decideCompanies(wsId, ids, status)
-      onChanged()
-    } catch (e) {
-      toast.error("Couldn't change it", { description: e instanceof Error ? e.message : undefined })
-    } finally {
-      setBusy("")
-    }
-  }
-  return (
-    <details className="group rounded-lg border" open={waiting.length > 0 || undefined}>
-      <summary className="cursor-pointer px-4 py-3 text-base font-semibold">
-        Companies ({run.companies.length})
-        <span className="ml-2 text-sm font-normal text-muted-foreground">
-          {run.companies.filter((c) => c.status === "qualified").length} qualified,{" "}
-          {run.companies.filter((c) => c.status === "not_fit").length} not a fit
-          {waiting.length > 0 && `, ${waiting.length} to approve`}
-        </span>
-      </summary>
-      {waiting.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2 border-t bg-warning/10 px-4 py-2 text-sm">
-          <span>{waiting.length} under your approval threshold.</span>
-          <ManagerOnly runner>
-            <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void decide(waiting.map((c) => c.id), "qualified")}>
-              Approve all {waiting.length}
-            </Button>
-          </ManagerOnly>
-          <ManagerOnly runner>
-            <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void decide(waiting.map((c) => c.id), "not_fit")}>
-              Reject all
-            </Button>
-          </ManagerOnly>
-        </div>
-      )}
-      <div className="divide-y divide-rule border-t">
-        {run.companies.map((c) => {
-          const s = COMPANY[c.status] ?? { label: c.status, tone: "neutral" as PillTone }
-          return (
-            <div key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{c.name}</span>
-                <span className="block truncate text-xs text-muted-foreground">{c.reason || c.domain || ""}</span>
-              </span>
-              {c.score !== null && <span className="text-xs tabular-nums text-muted-foreground">Score {c.score}</span>}
-              <Pill tone={s.tone}>{s.label}</Pill>
-              {c.status === "review" && (
-                <span className="flex gap-1">
-                  <ManagerOnly runner>
-                    <Button size="sm" variant="outline" className="h-7" disabled={!!busy} onClick={() => void decide([c.id], "qualified")}>
-                      Approve
-                    </Button>
-                  </ManagerOnly>
-                  <ManagerOnly runner>
-                    <Button size="sm" variant="ghost" className="h-7" disabled={!!busy} onClick={() => void decide([c.id], "not_fit")}>
-                      Reject
-                    </Button>
-                  </ManagerOnly>
-                </span>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </details>
   )
 }
 
