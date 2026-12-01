@@ -4,13 +4,13 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Briefcase, Camera, Mail, Plus } from "lucide-react"
-import { CampaignStatusPill, DryRunBanner, rate } from "@/components/config/campaign-bits"
+import { CampaignStatusPill, DryRunBanner } from "@/components/config/campaign-bits"
 import { LoadError } from "@/components/config/load-error"
 import { Page } from "@/components/config/shell"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { type Channel, canManage, fetchCampaigns, fetchSendingStatus, useApi } from "@/lib/config-api"
+import { type Channel, canManage, fetchCampaigns, fetchSendingStatus, share, useApi } from "@/lib/config-api"
 import { useSession } from "@/lib/config-session"
 
 export default function CampaignsPage() {
@@ -82,47 +82,69 @@ export default function CampaignsPage() {
         </section>
       ) : (
         <div className="overflow-hidden rounded-xl border bg-card">
-          <div className="hidden grid-cols-[minmax(0,2fr)_110px_repeat(4,minmax(0,0.8fr))] gap-4 border-b bg-muted/50 px-5 py-2.5 text-[12.5px] font-medium text-muted-foreground md:grid">
-            <span>Campaign</span>
-            <span>Status</span>
-            <span className="text-right">Leads</span>
-            <span className="text-right">Sent</span>
-            <span className="text-right">Replied</span>
-            <span className="text-right">Bounced</span>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] text-[13.5px]" aria-label="Campaigns">
+              <thead className="border-b bg-muted/50 text-left text-[12.5px] text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-5 py-2.5 font-medium">Campaign</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Steps</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Mailboxes</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Daily limit</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Sends</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Replies</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Bounce rate</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Complete</th>
+                  <th scope="col" className="px-5 py-2.5 font-medium">Created by</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rule tabular-nums">
+                {list.map((c) => {
+                  const a = c.analytics ?? { sent: 0, replied: 0, bounced: 0, enrolled: 0, finished: 0 }
+                  const email = c.channel === "email"
+                  const bounceRate = share(a.bounced, a.sent)
+                  return (
+                    <tr key={c.id} onClick={() => router.push(href(`/campaigns/${c.id}`))} className="cursor-pointer transition-colors hover:bg-muted/40">
+                      <th scope="row" className="max-w-[300px] px-5 py-3 text-left font-normal">
+                        <Link href={href(`/campaigns/${c.id}`)} onClick={(e) => e.stopPropagation()} className="block truncate text-[14px] font-medium hover:underline">
+                          {c.name}
+                        </Link>
+                        <span className="block truncate text-[12.5px] text-muted-foreground">
+                          {CHANNEL_NAME[c.channel]}
+                          {c.icpId ? ", ICP campaign" : ""}
+                          {c.stats.dryRuns > 0 && `, ${c.stats.dryRuns} logged in dry run`}
+                        </span>
+                      </th>
+                      <td className="px-3 py-3">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <CampaignStatusPill status={c.status} />
+                          {c.attentionCount > 0 && (
+                            <span className="rounded-md bg-pill-warning px-1.5 py-0.5 text-[11.5px] font-medium text-pill-warning-ink">
+                              {c.attentionCount} need{c.attentionCount === 1 ? "s" : ""} attention
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-right">{c.steps.length}</td>
+                      <td className="px-3 py-3 text-right">{email ? c.mailboxCount : <span className="text-muted-foreground">n/a</span>}</td>
+                      <td className="px-3 py-3 text-right">{c.rules.dailyLimit ?? <span className="text-muted-foreground">None</span>}</td>
+                      <td className="px-3 py-3 text-right">{a.sent.toLocaleString()}</td>
+                      <td className="px-3 py-3 text-right">{a.replied.toLocaleString()}</td>
+                      <td className="px-3 py-3 text-right">
+                        {email ? (
+                          <span className={a.sent >= 20 && a.bounced / a.sent > 0.03 ? "text-negative" : undefined}>{bounceRate}</span>
+                        ) : (
+                          <span className="text-muted-foreground" title="LinkedIn and Instagram messages don't bounce">n/a</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-right">{share(a.finished, a.enrolled)}</td>
+                      <td className="max-w-[160px] truncate px-5 py-3">{c.createdBy ?? <span className="text-muted-foreground">Coldbrew (ICP)</span>}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
-          <ul className="divide-y divide-rule">
-            {list.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => router.push(href(`/campaigns/${c.id}`))}
-                  className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-5 py-3.5 text-left transition-colors outline-none hover:bg-muted/40 focus-visible:bg-muted/40 md:grid-cols-[minmax(0,2fr)_110px_repeat(4,minmax(0,0.8fr))]"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-[14px] font-medium">{c.name}</span>
-                    <span className="block truncate text-[12.5px] text-muted-foreground">
-                      {CHANNEL_NAME[c.channel]}
-                      {c.icpId ? ", ICP campaign" : ""}
-                      {", "}
-                      {c.steps.length} {c.channel === "email" ? (c.steps.length === 1 ? "email" : "emails") : c.steps.length === 1 ? "step" : "steps"}
-                      {c.stats.dryRuns > 0 && `, ${c.stats.dryRuns} logged in dry run`}
-                    </span>
-                  </span>
-                  <span>
-                    <CampaignStatusPill status={c.status} />
-                  </span>
-                  <Num label="Leads" value={c.stats.leads} />
-                  <Num label="Sent" value={c.stats.sent} />
-                  <Num label="Replied" value={c.stats.replies} sub={rate(c.stats.replies, c.stats.leads)} />
-                  {c.channel === "email" ? (
-                    <Num label="Bounced" value={c.stats.bounces} sub={rate(c.stats.bounces, c.stats.leads)} warn={c.stats.leads >= 20 && c.stats.bounces / c.stats.leads > 0.03} />
-                  ) : (
-                    <span className="hidden text-right text-[12.5px] text-muted-foreground md:block" title="LinkedIn and Instagram messages don't bounce">n/a</span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
     </Page>
@@ -130,15 +152,3 @@ export default function CampaignsPage() {
 }
 
 const CHANNEL_NAME: Record<Channel, string> = { email: "Email", linkedin: "LinkedIn", instagram: "Instagram" }
-
-function Num({ label, value, sub, warn }: { label: string; value: number; sub?: string; warn?: boolean }) {
-  return (
-    <span className="col-span-2 flex items-baseline justify-between gap-2 text-[13.5px] tabular-nums md:col-span-1 md:block md:text-right">
-      <span className="text-[12.5px] text-muted-foreground md:hidden">{label}</span>
-      <span>
-        {value.toLocaleString()}
-        {sub && <span className={warn ? "ml-1.5 text-[12px] text-negative" : "ml-1.5 text-[12px] text-muted-foreground"}>{sub}</span>}
-      </span>
-    </span>
-  )
-}

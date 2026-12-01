@@ -2,8 +2,8 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useEffect, type CSSProperties, type ReactNode } from "react"
-import { Activity, ArrowUpLeft, Check, Flame, ChevronsUpDown, CircleUserRound, Gauge, LogOut, Mailbox, Moon, PanelLeftClose, Send, Settings, Share2, Sun, UserRoundPen, type LucideIcon } from "lucide-react"
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
+import { Ban, Activity, ArrowUpLeft, BarChart3, Check, Flame, ChevronsUpDown, CircleUserRound, Gauge, Inbox, LogOut, Mailbox, Moon, PanelLeftClose, Send, Settings, Share2, Sun, UserRoundPen, type LucideIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { DispatchMark } from "@/components/config/dispatch-mark"
 import { Button } from "@/components/ui/button"
@@ -31,6 +31,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { fetchConversations } from "@/lib/config-api"
 import { useSession } from "@/lib/config-session"
 import { authConfigured } from "@/lib/supabase"
 import { cn } from "@/lib/utils"
@@ -42,10 +43,13 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/", label: "Overview", icon: Gauge },
   { href: "/campaigns", label: "Campaigns", icon: Send },
   { href: "/activity", label: "Activity", icon: Activity },
+  { href: "/inbox", label: "Master Inbox", icon: Inbox },
+  { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/senders", label: "Sending accounts", icon: Mailbox },
   { href: "/warming", label: "Warming accounts", icon: Flame },
   { href: "/social", label: "Social accounts", icon: Share2 },
   { href: "/personas", label: "Personas", icon: UserRoundPen },
+  { href: "/lists", label: "Lists", icon: Ban },
   { href: "/settings", label: "Settings", icon: Settings },
 ]
 
@@ -139,6 +143,7 @@ function AppSidebar() {
                     <Link href={at(href)}>
                       <Icon className="text-muted-foreground" />
                       <span>{label}</span>
+                      {href === "/inbox" && <InboxBadge />}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -165,6 +170,31 @@ function AppSidebar() {
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+  )
+}
+
+/** How many conversations Smart lists (they need someone), next to Master Inbox; checked again on every page change. */
+function InboxBadge() {
+  const { workspaceId } = useSession()
+  const pathname = usePathname()
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    if (!workspaceId) return
+    let live = true
+    fetchConversations(workspaceId, { view: "smart", limit: 1 })
+      .then((r) => live && setCount(r.counts.smart))
+      .catch(() => live && setCount(0))
+    return () => {
+      live = false
+    }
+  }, [workspaceId, pathname])
+  if (count === 0) return null
+  return (
+    <span className="ml-auto rounded-full bg-primary/10 px-1.5 text-[11px] leading-4 font-medium tabular-nums text-primary group-data-[collapsible=icon]:hidden">
+      <span className="sr-only">, </span>
+      {count}
+      <span className="sr-only"> need you</span>
+    </span>
   )
 }
 

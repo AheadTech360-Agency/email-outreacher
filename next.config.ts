@@ -30,6 +30,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The E2E harness builds into its own folder so it never touches the dev server's .next (specs/001-sending-e2e-harness).
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // The default bottom-left spot covers the sidebar footer controls.
   devIndicators: { position: "bottom-right" },
   async headers() {

@@ -1,14 +1,17 @@
 "use client"
 
-import { useParams, useRouter } from "next/navigation"
-import { useState } from "react"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
+import { Suspense, useState } from "react"
 import { Archive, Eye, MoreHorizontal, Pause, Play, Square, Trash2, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 import { ActivityFeed } from "@/components/config/activity-feed"
 import { AddLeadsDialog } from "@/components/config/add-leads-dialog"
 import { CampaignStatusPill, DryRunBanner, EnrollmentStatusPill, rate } from "@/components/config/campaign-bits"
+import { AttentionList } from "@/components/config/attention-list"
+import { CampaignAnalyticsTab } from "@/components/config/analytics/campaign-analytics"
 import { CampaignEditor, stepLabel } from "@/components/config/campaign-editor"
 import { LoadError } from "@/components/config/load-error"
+import { Subsequences } from "@/components/config/subsequences"
 import { PreviewDialog } from "@/components/config/preview-dialog"
 import { Page } from "@/components/config/shell"
 import {
@@ -34,6 +37,7 @@ import {
   canManage,
   deleteCampaign,
   editCampaign,
+  setVariantPaused,
   errorText,
   fetchActivity,
   fetchCampaign,
@@ -48,7 +52,16 @@ import { cn } from "@/lib/utils"
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "")
 
 export default function CampaignPage() {
+  return (
+    <Suspense>
+      <Campaign />
+    </Suspense>
+  )
+}
+
+function Campaign() {
   const { id } = useParams<{ id: string }>()
+  const params = useSearchParams()
   const { workspaceId, me, href } = useSession()
   const router = useRouter()
   const manager = canManage(me?.role)
@@ -58,7 +71,7 @@ export default function CampaignPage() {
   const status = useApi(fetchSendingStatus, [])
   const [adding, setAdding] = useState(false)
   const [confirm, setConfirm] = useState<"delete" | "archive" | null>(null)
-  const [tab, setTab] = useState<string | null>(null)
+  const [tab, setTab] = useState<string | null>(params.get("tab")) // ?tab=analytics from the Analytics page
 
   const c = campaign.data
   if (campaign.error && !c) return <Page title="Campaign"><LoadError message={campaign.error} onRetry={campaign.reload} /></Page>
@@ -147,10 +160,13 @@ export default function CampaignPage() {
       </dl>
 
       <Tabs value={shownTab} onValueChange={setTab}>
-        <TabsList>
+        <TabsList className="h-auto max-w-full flex-wrap justify-start">
           <TabsTrigger value="leads">Leads</TabsTrigger>
           <TabsTrigger value="emails">{social ? "Steps" : "Emails"}</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
+          <TabsTrigger value="analytics">Analytics</TabsTrigger>
+          {!social && <TabsTrigger value="subsequences">Subsequences</TabsTrigger>}
+          {!social && <TabsTrigger value="attention">Needs attention{c.attentionCount ? ` (${c.attentionCount})` : ""}</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="leads" className="mt-4">
@@ -161,16 +177,39 @@ export default function CampaignPage() {
         <TabsContent value="emails" className="mt-4">
           <CampaignEditor
             key={c.updatedAt}
-            initial={{ name: c.name, channel: c.channel, schedule: c.schedule, steps: c.steps }}
+            initial={{ name: c.name, channel: c.channel, schedule: c.schedule, steps: c.steps, rules: c.rules, mailboxes: c.mailboxes }}
             variables={(social ? status.data?.socialVariables : status.data?.variables) ?? {}}
             disabled={!manager || c.status === "archived"}
             saveLabel="Save changes"
+            capacity={c.capacity}
+            locked={c.status === "active"}
+            manager={manager}
+            onPauseVariant={async (order, letter, paused) => {
+              await setVariantPaused(workspaceId, c.id, order, letter, paused)
+              toast.success(paused ? `Variant ${letter} paused` : `Variant ${letter} resumed`)
+            }}
             onSave={async (input) => {
               const saved = await editCampaign(workspaceId, c.id, input)
               campaign.setData(saved)
               toast.success("Saved", { description: s.leads ? "Leads part-way through get the new text from their next step." : undefined })
             }}
           />
+        </TabsContent>
+
+        {!social && (
+          <TabsContent value="subsequences" className="mt-4">
+            <Subsequences wsId={workspaceId} campaignId={c.id} manager={manager} locked={c.status === "active"} />
+          </TabsContent>
+        )}
+
+        {!social && (
+          <TabsContent value="attention" className="mt-4">
+            <AttentionList wsId={workspaceId} campaignId={c.id} />
+          </TabsContent>
+        )}
+
+        <TabsContent value="analytics" className="mt-4">
+          <CampaignAnalyticsTab workspaceId={workspaceId} campaignId={id} />
         </TabsContent>
 
         <TabsContent value="activity" className="mt-4">

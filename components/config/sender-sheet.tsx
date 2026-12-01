@@ -35,6 +35,7 @@ interface Form {
   pool: Pool
   warmupDailyTarget: string
   warmupReplyPercent: string
+  warmWhileSending: boolean
 }
 
 export interface SheetDefaults {
@@ -51,7 +52,7 @@ function initial(sender: Sender | null, pool: Pool, d: SheetDefaults): Form {
       smtpHost: p.smtp.host, smtpPort: String(p.smtp.port), smtpSecurity: p.smtp.security, readReplies: true, sameLogin: true,
       imapUsername: "", imapPassword: "", imapHost: p.imap?.host ?? "", imapPort: String(p.imap?.port ?? 993),
       imapSecurity: p.imap?.security ?? "ssl", dailyLimit: String(d.dailyLimit), pool, warmupDailyTarget: String(d.warmupTarget),
-      warmupReplyPercent: String(d.replyPercent),
+      warmupReplyPercent: String(d.replyPercent), warmWhileSending: false,
     }  // prettier-ignore
   }
   const same = !sender.imapUsername || sender.imapUsername === sender.smtpUsername
@@ -62,6 +63,7 @@ function initial(sender: Sender | null, pool: Pool, d: SheetDefaults): Form {
     imapUsername: sender.imapUsername ?? "", imapPassword: "", imapHost: sender.imapHost ?? providerOf(sender.provider).imap?.host ?? "",
     imapPort: String(sender.imapPort ?? 993), imapSecurity: sender.imapSecurity ?? "ssl", dailyLimit: String(sender.dailyLimit),
     pool: sender.pool, warmupDailyTarget: String(sender.warmupDailyTarget), warmupReplyPercent: String(sender.warmupReplyPercent),
+    warmWhileSending: sender.warmWhileSending,
   }  // prettier-ignore
 }
 
@@ -102,7 +104,7 @@ function toInput(f: Form): SenderInput {
     imapUsername: f.readReplies ? (f.sameLogin ? username : f.imapUsername.trim()) : null,
     imapPassword: f.readReplies ? (f.sameLogin ? f.smtpPassword || null : f.imapPassword || null) : null,
     dailyLimit: Number(f.dailyLimit), pool: f.pool, warmupDailyTarget: Number(f.warmupDailyTarget),
-    warmupReplyPercent: Number(f.warmupReplyPercent),
+    warmupReplyPercent: Number(f.warmupReplyPercent), warmWhileSending: f.pool === "sending" ? f.warmWhileSending : undefined,
   }  // prettier-ignore
 }
 
@@ -333,6 +335,21 @@ export function SenderSheet({
                 <Field id="label" label="Note" hint="Only you see it, e.g. warm-up batch 2.">
                   <Input id="label" value={f.label} onChange={(e) => set("label", e.target.value)} />
                 </Field>
+              </div>
+              <div className="mt-4 space-y-3 rounded-lg border px-3 py-3">
+                <label className="flex items-center justify-between gap-3 text-[13.5px]">
+                  <span>
+                    <span className="font-medium">Keep warming while sending</span>
+                    <span className="block text-[12.5px] text-muted-foreground">It also trades warm-up emails with your warming mailboxes, within its own warm-up target. Campaign emails stay within the daily limit above.</span>
+                  </span>
+                  <Switch checked={f.warmWhileSending} onCheckedChange={(v) => set("warmWhileSending", v)} aria-label="Keep warming while sending" />
+                </label>
+                {f.warmWhileSending && (
+                  <Field id="warmupDailyTarget" label="Warm-up emails a day" error={errors.warmupDailyTarget} hint="It starts at 3 a day and adds 2 a day until it reaches this.">
+                    <Input id="warmupDailyTarget" inputMode="numeric" value={f.warmupDailyTarget}
+                           onChange={(e) => set("warmupDailyTarget", e.target.value.replace(/\D/g, ""))} aria-invalid={!!errors.warmupDailyTarget} />
+                  </Field>
+                )}
               </div>
             </Section>
           )}
