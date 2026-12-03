@@ -19,7 +19,7 @@ import type { ICP } from "@/lib/types"
 
 type Pending = "archive" | "delete" | null
 
-/** Archive, restore or delete an ICP, along with its CheapSequencer campaign. Management and admins; a Prospector
+/** Archive, restore or delete an ICP, along with its campaign in Coldbrew Sending. Management and admins; a Prospector
  * archives or restores only their own ICPs. */
 export function IcpLifecycleActions({ icp }: { icp: ICP }) {
   const { me } = useAuth()
@@ -90,7 +90,7 @@ export function IcpLifecycleActions({ icp }: { icp: ICP }) {
         open={pending === "archive"}
         onOpenChange={(o) => !o && setPending(null)}
         title={`Archive ${icp.name}?`}
-        description={`It's turned off, and its campaign "Coldbrew: ${icp.name}" is archived in CheapSequencer. Its leads, companies and emails stay, and Restore brings it back with a new draft campaign. Not possible while leads are still in the campaign.`}
+        description={`It's turned off, and its campaign "${icp.name}" in Coldbrew Sending is paused, so its emails stop. Its leads, companies and emails stay, and Restore brings the campaign back as a draft.`}
         confirmLabel="Archive ICP"
         onConfirm={() => {
           setPending(null)

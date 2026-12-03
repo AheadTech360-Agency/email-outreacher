@@ -25,6 +25,13 @@ function describe(i: AttentionItem): { title: string; detail: string } {
       return { title: `${who} is paused at email ${i.step}`, detail: `It uses {{${i.variable}}}, which is empty for them. Add a fallback, or fill it in and resume.` }
     case "overdue":
       return { title: `${who} is more than a day late`, detail: `Email ${i.step} is waiting: likely ${OVERDUE[i.reason ?? ""] ?? "no capacity"}.` }
+    case "auto_paused":
+      return {
+        title: `Paused: ${i.reason ?? "stopped by itself"}`,
+        detail: (i.reason ?? "").includes("bounce")
+          ? "Check the bounced addresses and the list they came from, then start the campaign again."
+          : "Restore the ICP, then start the campaign again.",
+      }
   }
 }
 

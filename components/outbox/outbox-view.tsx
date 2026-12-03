@@ -40,7 +40,8 @@ const FILTERS: { value: string; label: string; test: (s: OutboxState) => boolean
   { value: "finished", label: "Finished", test: (s) => s === "finished" || s === "stopped" },
 ]
 
-/** Everything Coldbrew queued into CheapSequencer: who, from which mailbox, and which of the five emails went out. */
+/** Everything Coldbrew queued (Coldbrew Sending, and CheapSequencer before it): who, from which mailbox, and which of
+ * the campaign's emails went out. */
 export function OutboxView() {
   return <WorkspaceGate>{(wsId) => <Outbox key={wsId} wsId={wsId} />}</WorkspaceGate>
 }
@@ -158,8 +159,9 @@ function Outbox({ wsId }: { wsId: string }) {
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>
-          {synced ? `Last checked with CheapSequencer ${fullDate(synced)} UTC.` : "Not checked with CheapSequencer yet."} Statuses update every 30
-          minutes.
+          {synced
+            ? `Older leads were last checked with CheapSequencer ${fullDate(synced)} UTC.`
+            : "Statuses come from Coldbrew Sending and update as each email goes out, and as replies and bounces are read."}
         </span>
         <Button size="sm" variant="ghost" className="h-7" onClick={rows.reload} disabled={rows.loading}>
           <RotateCw /> Refresh
@@ -208,7 +210,7 @@ function LeadSheet({ row, onClose }: { row: OutboxRow; onClose: () => void }) {
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Pill tone={STATE[row.state].tone}>{STATE[row.state].label}</Pill>
             <span className="text-xs text-muted-foreground">
-              {row.campaign} · {row.mailbox ? `all five from ${row.mailbox}` : "mailbox assigned when the campaign starts"}
+              {row.campaign} · {row.mailbox ? `every email from ${row.mailbox}` : "mailbox assigned when the campaign starts"}
             </span>
           </div>
         </SheetHeader>

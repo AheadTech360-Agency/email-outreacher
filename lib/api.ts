@@ -459,7 +459,7 @@ export interface OutboxRow {
   company: string
   campaignId: string
   campaign: string
-  /** The mailbox all five emails go out from, once CheapSequencer has assigned one. */
+  /** The mailbox all of the lead's emails go out from. */
   mailbox: string | null
   state: OutboxState
   sent: number
@@ -469,7 +469,7 @@ export interface OutboxRow {
   steps: OutboxStep[]
 }
 
-/** Every queued lead and its five emails, as of the last follow-up check. */
+/** Every queued lead and its campaign's emails. */
 export const fetchOutbox = (workspaceId: string) => api<OutboxRow[]>("/sending/outbox", { workspaceId })
 
 export interface ReplyThread {

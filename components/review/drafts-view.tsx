@@ -58,7 +58,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : undefined)
 /** A risky address (may bounce) or a website one (orders@, a shared inbox): queued only once confirmed on its own. */
 const isRisky = (d: EmailDraft) => needsConfirm(d.lead.emailStatus)
 
-/** Put approved emails into their ICP's CheapSequencer campaign; says what was skipped and why. `riskyOk` are the
+/** Put approved emails into their ICP's campaign in Coldbrew Sending; says what was skipped and why. `riskyOk` are the
  * risky addresses a person confirmed; other risky ones are left out. */
 async function queue(wsId: string, ids: string[], riskyOk: string[] = []) {
   const id = toast.loading(`Queueing ${ids.length} email${ids.length === 1 ? "" : "s"}…`)
@@ -69,7 +69,7 @@ async function queue(wsId: string, ids: string[], riskyOk: string[] = []) {
     if (warnings) toast.warning("Queued, but the campaign needs attention", { description: warnings })
     const reasons = [...new Set(skipped.map((x) => x.reason))].slice(0, 3).join(" ")
     if (r.queued)
-      toast.success(`${r.queued} queued in CheapSequencer`, {
+      toast.success(`${r.queued} queued in Coldbrew Sending`, {
         id,
         description: `Sending has started on the campaign's schedule.${skipped.length ? ` ${skipped.length} skipped: ${reasons}` : ""}`,
       })
@@ -215,7 +215,7 @@ function Drafts({ wsId, icpId, initialEmailId, onClearEmailLink }: {
         open={confirming}
         onOpenChange={setConfirming}
         title={`Queue ${toQueue} approved email${toQueue === 1 ? "" : "s"}?`}
-        description="This queues all approved emails in the current ICP or workspace, including those outside your search. Each lead goes into their ICP's campaign in CheapSequencer, with generic follow-ups that Coldbrew personalizes just before they're due. This starts sending: their first emails go out on the campaign's schedule. A paused campaign stays paused. Queued emails can't be edited here."
+        description="This queues all approved emails in the current ICP or workspace, including those outside your search. Each lead goes into their ICP's campaign in Coldbrew Sending, with four emails (the first and three follow-ups): Coldbrew writes each follow-up a day before it's due, only if there's no reply. This starts sending: their first emails go out on the campaign's schedule. A paused campaign stays paused. Queued emails can't be edited here."
         confirmLabel="Queue them"
         onConfirm={() => {
           setConfirming(false)
@@ -330,7 +330,7 @@ function DraftSheet({
   const [feedbackDirty, setFeedbackDirty] = useState(false)
   const [pendingNavigation, setPendingNavigation] = useState<string | null>(null)
   const dirty = subject.trim() !== draft.subject || body.trim() !== draft.body
-  // Once queued, the text is in CheapSequencer, so it's no longer edited here.
+  // Once queued, the text is in Coldbrew Sending's campaign, so it's no longer edited here.
   const sent = draft.status === "sent" || draft.status === "queued"
 
   const save = async (status?: "draft" | "approved" | "skipped", advance = false) => {
@@ -473,8 +473,8 @@ function DraftSheet({
           )}
           <p className="text-xs text-muted-foreground">
             {draft.status === "queued"
-              ? "Queued in its ICP's CheapSequencer campaign. Follow-ups are written just before they're due, only if there's no reply."
-              : "Approving marks it ready. Queueing sends it: it goes into CheapSequencer and out on the campaign's schedule."}
+              ? "Queued in its ICP's campaign in Coldbrew Sending. Follow-ups are written a day before they're due, only if there's no reply."
+              : "Approving marks it ready. Queueing sends it: it goes into Coldbrew Sending and out on the campaign's schedule."}
           </p>
         </section>
 

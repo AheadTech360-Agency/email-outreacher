@@ -44,11 +44,11 @@ export function WarmupTab({ warmup: w }: { warmup: NonNullable<MailboxPanel["war
         <div className="rounded-xl border px-4 py-3.5">
           <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="text-[18px] font-semibold tabular-nums">{`${w.sentToday} of ${w.targetToday} today`}</span>
-            <span className="text-[13px] text-muted-foreground">{`working up to ${w.dailyTarget} a day`}</span>
+            {w.targetToday < w.dailyTarget && <span className="text-[13px] text-muted-foreground">{`working up to ${w.dailyTarget} a day`}</span>}
           </p>
-          <p className="mt-1.5 text-[12.5px] text-muted-foreground">
-            {w.daysLeft > 0 ? `${w.daysLeft} ${w.daysLeft === 1 ? "day" : "days"} left at the current ramp` : "At its full daily target"}
-          </p>
+          {w.daysLeft > 0 && (
+            <p className="mt-1.5 text-[12.5px] text-muted-foreground">{`${w.daysLeft} ${w.daysLeft === 1 ? "day" : "days"} left at the current ramp`}</p>
+          )}
           <p className="text-[12.5px] text-muted-foreground">Resets at 00:00 UTC</p>
         </div>
       </section>

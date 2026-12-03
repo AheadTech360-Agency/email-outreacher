@@ -215,7 +215,7 @@ function SettingsForm({ wsId, initial, onSaved }: { wsId: string; initial: OwnSe
           <p className="-mt-1 text-[12.5px] text-muted-foreground">Apart from sending limits: warm-up emails never count against a mailbox&apos;s sending limit, and sending never uses these.</p>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-2">
-              <Field id="w-target" label="Warm-up emails a day, per mailbox" hint="A warming mailbox works up to this. Each one can be changed on its own.">
+              <Field id="w-target" label="Warm-up emails a day, per mailbox" hint="Each warming mailbox sends this many from its first day. Each one can be changed on its own.">
                 <Input id="w-target" inputMode="numeric" value={String(v.warmupDefaultTarget)} disabled={!manager} onChange={num("warmupDefaultTarget")} />
               </Field>
               {manager && (
@@ -232,14 +232,8 @@ function SettingsForm({ wsId, initial, onSaved }: { wsId: string; initial: OwnSe
               <Input id="w-gap" inputMode="numeric" value={String(v.warmupMinGapMinutes)} disabled={!manager} onChange={num("warmupMinGapMinutes")} />
             </Field>
           </div>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            <Field id="w-start-per-day" label="Warm-up emails on day one" hint="A new warming mailbox starts here…">
-              <Input id="w-start-per-day" inputMode="numeric" value={String(v.warmupStartPerDay)} disabled={!manager} onChange={num("warmupStartPerDay")} />
-            </Field>
-            <Field id="w-ramp" label="Added each day" hint="…and adds this many a day until it reaches its daily number.">
-              <Input id="w-ramp" inputMode="numeric" value={String(v.warmupRampPerDay)} disabled={!manager} onChange={num("warmupRampPerDay")} />
-            </Field>
-          </div>
+          {/* No ramp: a mailbox warms at its full daily number from day one (user decision 2026-12-03). The start and
+              ramp settings stay in the saved settings, unused. */}
         </fieldset>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <Field id="w-reply" label="Reply to (%) for new mailboxes" hint="The share of warm-up emails it answers.">

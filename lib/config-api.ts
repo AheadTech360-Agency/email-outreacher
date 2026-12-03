@@ -527,7 +527,7 @@ export const fetchSenderTags = (ws: string) => api<string[]>("/sender-tags", { w
 // ---------- Needs attention (specs/002-sending-rules US7) ----------
 
 export interface AttentionItem {
-  kind: "mailbox_disconnected" | "failed_send" | "missing_variable" | "overdue"
+  kind: "mailbox_disconnected" | "failed_send" | "missing_variable" | "overdue" | "auto_paused"
   mailbox?: string
   reason?: string
   since?: string | null

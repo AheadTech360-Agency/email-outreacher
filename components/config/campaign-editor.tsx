@@ -26,6 +26,7 @@ export const NEW_CAMPAIGN: CampaignInput = {
     // Written by Coldbrew for each lead, with the follow-up prompts, like CheapSequencer campaigns' follow-ups.
     { delayDays: 2, action: "email", threadMode: "reply", subject: "", body: "{{followUp}}" },
     { delayDays: 3, action: "email", threadMode: "reply", subject: "", body: "{{followUp}}" },
+    { delayDays: 4, action: "email", threadMode: "reply", subject: "", body: "{{followUp}}" },
   ],
 }
 
