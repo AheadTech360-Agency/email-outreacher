@@ -24,6 +24,7 @@ import {
   type QuickstartStepKey,
   fetchQuickstartBriefs,
   fetchQuickstartRun,
+  approveEmails,
   queueEmails,
   endsWithAnalysis,
   usesWebsitesOnly,
@@ -352,13 +353,27 @@ function Drafts({ wsId, run, onChanged }: { wsId: string; run: QuickstartDetail;
   const toReview = drafts.filter((d) => d.status === "draft" || d.status === "edited")
   const approved = drafts.filter((d) => d.status === "approved")
   const risky = approved.filter((d) => needsConfirm(d.emailStatus))
-  const safeToApprove = toReview.filter((d) => d.email && !needsConfirm(d.emailStatus))
+  // Every draft with an address. Risky ones (catch-all) are approved too: Queue still asks before it sends to them.
+  const canApprove = toReview.filter((d) => d.email)
 
   const setStatus = async (ids: string[], status: "approved" | "skipped" | "draft") => {
     setBusy(ids.length === 1 ? ids[0] : "all")
     const results = await Promise.allSettled(ids.map((id) => updateEmail(wsId, id, { status })))
     const failed = results.filter((x) => x.status === "rejected").length
     if (failed) toast.error(`${failed} couldn't be changed`)
+    setBusy("")
+    onChanged()
+  }
+
+  // One request for all of them, however many.
+  const approveAll = async () => {
+    setBusy("all")
+    try {
+      const r = await approveEmails(wsId, canApprove.map((d) => d.id))
+      toast.success(`${r.approved.length} approved`, { description: "Queue them when you're ready. Nothing was sent." })
+    } catch (e) {
+      toast.error("Couldn't approve them", { description: e instanceof Error ? e.message : undefined })
+    }
     setBusy("")
     onChanged()
   }
@@ -373,7 +388,7 @@ function Drafts({ wsId, run, onChanged }: { wsId: string; run: QuickstartDetail;
       const warnings = [...new Set(r.results.filter((x) => x.status === "queued" && x.reason).map((x) => x.reason))].join(" ")
       if (warnings) toast.warning("Queued, but the campaign needs attention", { description: warnings })
       if (r.queued)
-        toast.success(`${r.queued} queued in CheapSequencer`, {
+        toast.success(`${r.queued} queued in Coldbrew Sending`, {
           description: `Sending has started on the campaign's schedule.${skipped.length ? ` ${skipped.length} skipped: ${[...new Set(skipped.map((x) => x.reason))].slice(0, 2).join(" ")}` : ""}`,
         })
       else toast.error("None were queued", { description: [...new Set(skipped.map((x) => x.reason))].slice(0, 2).join(" ") || undefined })
@@ -390,9 +405,9 @@ function Drafts({ wsId, run, onChanged }: { wsId: string; run: QuickstartDetail;
         <h2 className="mr-auto text-base font-semibold">
           Emails <span className="font-normal text-muted-foreground">({toReview.length} to review)</span>
         </h2>
-        {safeToApprove.length > 0 && (
-          <Button variant="outline" size="sm" disabled={!!busy} onClick={() => void setStatus(safeToApprove.map((d) => d.id), "approved")}>
-            <Check /> Approve all with a valid email ({safeToApprove.length})
+        {canApprove.length > 0 && (
+          <Button variant="outline" size="sm" disabled={!!busy} onClick={() => void approveAll()}>
+            <Check /> Approve all ({canApprove.length})
           </Button>
         )}
         {approved.length > 0 && (

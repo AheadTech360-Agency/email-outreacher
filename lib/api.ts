@@ -404,10 +404,11 @@ export interface QueueResult {
   results: { emailId: string; status: "queued" | "skipped"; reason: string | null; campaign: string | null }[]
 }
 
-/** Put approved first emails into their ICP's campaign. Doesn't activate it or send. */
-/** `riskyOk`: emails to risky addresses (catch-all domains) a person confirmed; any other risky one is left out. */
+/** Put approved first emails into their ICP's campaign; a draft campaign starts. `riskyOk`: emails to risky addresses
+ * (catch-all domains) a person confirmed; any other risky one is left out. Runs straight away in the request: queueing on
+ * Coldbrew's own sending is database work only, so it doesn't wait for a free background worker. */
 export const queueEmails = (workspaceId: string, emailIds: string[], riskyOk: string[] = []) =>
-  runJob<QueueResult>("/sending/queue", { workspaceId, body: { emailIds, riskyOk } })
+  api<QueueResult>("/sending/queue", { workspaceId, method: "POST", body: { emailIds, riskyOk } })
 
 export interface FollowUpRun {
   checked: number
@@ -1113,6 +1114,11 @@ export const fetchEmailCounts = (workspaceId: string, icpId?: string) =>
 
 export const generateEmails = (workspaceId: string, leadIds: string[], instruction = "") =>
   runJob<GenerateResult>("/emails/generate", { workspaceId, body: { leadIds, instruction } })
+
+/** Approve many first emails in one request (Approve all, or the ticked ones). Only drafts change; nothing is sent.
+ * Returns the ids it approved. */
+export const approveEmails = (workspaceId: string, emailIds: string[]) =>
+  api<{ approved: string[] }>("/emails/approve", { workspaceId, method: "POST", body: { emailIds } })
 
 export const updateEmail = (
   workspaceId: string,

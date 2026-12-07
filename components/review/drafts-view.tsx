@@ -22,12 +22,13 @@ import { ManagerOnly } from "@/components/manager-only"
 import { Pill, type PillTone } from "@/components/status"
 import { TableSkeleton } from "@/components/table-skeleton"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
-import { type EmailDraft, type EmailStatus, fetchEmailCounts, generateEmails, queueEmails, updateEmail, useApi } from "@/lib/api"
+import { type EmailDraft, type EmailStatus, approveEmails, fetchEmailCounts, generateEmails, queueEmails, updateEmail, useApi } from "@/lib/api"
 import { confirmKind, confirmNote, needsConfirm } from "@/lib/email-status"
 import { formatUsd, shortDate } from "@/lib/format"
 import { useStore } from "@/lib/store"
@@ -118,6 +119,9 @@ function Drafts({ wsId, icpId, initialEmailId, onClearEmailLink }: {
   const [includeRisky, setIncludeRisky] = useState(false)
   // Goes up after any change, so the page, the counts, the approved emails and the open email are read again.
   const [version, setVersion] = useState(0)
+  // Drafts ticked on the list, to approve together. Cleared whenever the list changes.
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [approving, setApproving] = useState(false)
 
   // The server filters, counts and pages; typing waits for a pause before it asks.
   const typedSearch = useDebounced(search)
@@ -155,7 +159,36 @@ function Drafts({ wsId, icpId, initialEmailId, onClearEmailLink }: {
   // Tab badges: how many in each tab under the same search and filters.
   const tabCount = (f: (typeof FILTERS)[number]) =>
     Object.entries(byStatus).reduce((n, [s, c]) => (f.test(s as EmailStatus) ? n + (c ?? 0) : n), 0)
-  const reload = () => setVersion((v) => v + 1)
+  const reload = () => { setPicked(new Set()); setVersion((v) => v + 1) }
+  const reviewable = (d: EmailDraft) => d.status === "draft" || d.status === "edited"
+  const pickable = shown.filter(reviewable)
+  const pagePicked = pickable.length > 0 && pickable.every((d) => picked.has(d.id))
+  const togglePick = (id: string) => setPicked((current) => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
+  const togglePage = () => setPicked((current) => {
+    const next = new Set(current)
+    for (const d of pickable) if (pagePicked) next.delete(d.id); else next.add(d.id)
+    return next
+  })
+  // To review under the current search and filters, on every page.
+  const toReview = tabCount(FILTERS[0])
+  const approve = async (ids: string[] | "all") => {
+    setApproving(true)
+    const id = toast.loading(ids === "all" ? `Approving ${toReview}…` : `Approving ${ids.length}…`)
+    try {
+      const chosen = ids === "all" ? await fetchEmailIds(wsId, { ...filters, statuses: ["draft", "edited"] }) : ids
+      const r = await approveEmails(wsId, chosen)
+      toast.success(`${r.approved.length} approved`, { id, description: "They're in the Approved tab, ready to queue. Nothing was sent." })
+      reload()
+    } catch (e) {
+      toast.error("Couldn't approve them", { id, description: errorText(e) })
+    }
+    setApproving(false)
+  }
   const risky = approved.filter((d) => needsConfirm(d.emailStatus))
   const toQueue = includeRisky ? approved.length : approved.length - risky.length
 
@@ -183,10 +216,10 @@ function Drafts({ wsId, icpId, initialEmailId, onClearEmailLink }: {
   return (
     <div className="space-y-4">
       <ListTools wsId={wsId} scope={`review-${icpId ?? "all"}`} filters={{ search, filter, ...extra }}
-        onApply={(v) => { setExtra(pickFacets(v, ["icp","scoreBand","hookState","flags","rating","written"])); setSearch(v.search ?? ""); setFilter(FILTERS.some((f) => f.value === v.filter) ? v.filter : "review"); setPage(1) }} onRefresh={reload} />
+        onApply={(v) => { setExtra(pickFacets(v, ["icp","scoreBand","hookState","flags","rating","written"])); setSearch(v.search ?? ""); setFilter(FILTERS.some((f) => f.value === v.filter) ? v.filter : "review"); setPage(1); setPicked(new Set()) }} onRefresh={reload} />
       <Input aria-label="Search review emails" placeholder="Search person, company, address, subject or email text"
-        className="max-w-lg" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
-      <FacetFilters values={extra} onChange={(value) => { setExtra(value); setPage(1) }} count={total} fields={[{key:"icp",label:"ICP",options:[{value:"none",label:"No ICP"},...icps.map((i)=>({value:i.id,label:i.name}))]},{key:"scoreBand",label:"Email score",options:SCORE_OPTIONS},{key:"hookState",label:"Post hook",options:PRESENCE_OPTIONS},{key:"flags",label:"Flags needing attention",options:PRESENCE_OPTIONS},{key:"rating",label:"Feedback rating",options:[{value:"good",label:"Good"},{value:"bad",label:"Needs work"},{value:"unrated",label:"Not rated"}]},{key:"written",label:"Written date",options:RECENT_OPTIONS}]} />
+        className="max-w-lg" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); setPicked(new Set()) }} />
+      <FacetFilters values={extra} onChange={(value) => { setExtra(value); setPage(1); setPicked(new Set()) }} count={total} fields={[{key:"icp",label:"ICP",options:[{value:"none",label:"No ICP"},...icps.map((i)=>({value:i.id,label:i.name}))]},{key:"scoreBand",label:"Email score",options:SCORE_OPTIONS},{key:"hookState",label:"Post hook",options:PRESENCE_OPTIONS},{key:"flags",label:"Flags needing attention",options:PRESENCE_OPTIONS},{key:"rating",label:"Feedback rating",options:[{value:"good",label:"Good"},{value:"bad",label:"Needs work"},{value:"unrated",label:"Not rated"}]},{key:"written",label:"Written date",options:RECENT_OPTIONS}]} />
       <div className="flex flex-wrap items-center gap-1.5">
         <div role="tablist" aria-label="Filter drafts" className="flex flex-wrap gap-1.5">
           {FILTERS.map((f) => (
@@ -195,7 +228,7 @@ function Drafts({ wsId, icpId, initialEmailId, onClearEmailLink }: {
               type="button"
               role="tab"
               aria-selected={filter === f.value}
-              onClick={() => { setFilter(f.value); setPage(1) }}
+              onClick={() => { setFilter(f.value); setPage(1); setPicked(new Set()) }}
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 filter === f.value ? "border-data bg-data/10 font-medium" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -205,11 +238,30 @@ function Drafts({ wsId, icpId, initialEmailId, onClearEmailLink }: {
             </button>
           ))}
         </div>
-        {approved.length > 0 && (
-          <Button size="sm" className="ml-auto" disabled={queueing} onClick={() => setConfirming(true)}>
-            <Send /> Queue all {approved.length} approved
-          </Button>
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {picked.size > 0 ? (
+            <>
+              <Button size="sm" variant="ghost" disabled={approving} onClick={() => setPicked(new Set())}>
+                Clear
+              </Button>
+              <Button size="sm" variant="outline" disabled={approving} onClick={() => void approve([...picked])}>
+                <Check /> Approve {picked.size} selected
+              </Button>
+            </>
+          ) : (
+            toReview > 0 && (filter === "review" || filter === "all") && (
+              <Button size="sm" variant="outline" disabled={approving} onClick={() => void approve("all")}
+                title="Approves every email to review under this search and these filters, on every page. Nothing is sent.">
+                <Check /> Approve all {toReview}
+              </Button>
+            )
+          )}
+          {approved.length > 0 && (
+            <Button size="sm" disabled={queueing} onClick={() => setConfirming(true)}>
+              <Send /> Queue all {approved.length} approved
+            </Button>
+          )}
+        </div>
       </div>
       <ConfirmDialog
         open={confirming}
@@ -248,6 +300,10 @@ function Drafts({ wsId, icpId, initialEmailId, onClearEmailLink }: {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-8">
+                  <Checkbox aria-label="Select the drafts on this page" checked={pagePicked} disabled={!pickable.length || approving}
+                    onCheckedChange={togglePage} />
+                </TableHead>
                 <TableHead>Person</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Hook</TableHead>
@@ -258,7 +314,12 @@ function Drafts({ wsId, icpId, initialEmailId, onClearEmailLink }: {
             </TableHeader>
             <TableBody>
               {shown.map((d) => (
-                <TableRow key={d.id} className="cursor-pointer" onClick={() => openEmail(d.id)}>
+                <TableRow key={d.id} className="cursor-pointer" data-state={picked.has(d.id) ? "selected" : undefined} onClick={() => openEmail(d.id)}>
+                  <TableCell className="w-8" onClick={(e) => e.stopPropagation()}>
+                    {reviewable(d) && (
+                      <Checkbox aria-label={`Select ${name(d)}`} checked={picked.has(d.id)} disabled={approving} onCheckedChange={() => togglePick(d.id)} />
+                    )}
+                  </TableCell>
                   <TableCell className="max-w-56">
                     <p className="truncate font-medium">{name(d)}</p>
                     <p className="truncate text-[13px] text-muted-foreground">
