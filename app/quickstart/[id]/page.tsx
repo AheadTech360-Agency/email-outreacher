@@ -493,8 +493,8 @@ function Drafts({ wsId, run, onChanged }: { wsId: string; run: QuickstartDetail;
       >
         {risky.length > 0 && (
           <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-            <p>
-              {risky.length === 1 ? "1 needs" : `${risky.length} need`} your OK first:{" "}
+            <p>{risky.length === 1 ? "1 needs" : `${risky.length} need`} your OK first:</p>
+            <p className="max-h-32 overflow-y-auto text-xs">
               {risky.map((d) => `${d.leadName} (${confirmKind(d.emailStatus)})`).join(", ")}.
             </p>
             {[...new Set(risky.map((d) => d.emailStatus))].map((s) => (
