@@ -19,6 +19,12 @@ export function dayLabel(day: string, short = false): string {
 const today = () => new Date().toISOString().slice(0, 10)
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
 
+/** The UTC days a preset covers ("7d": the last 7 days, today included); null for all time. */
+export function presetRange(key: string): DayRange | null {
+  const n = key === "7d" ? 7 : key === "30d" ? 30 : 0
+  return n ? { from: daysAgo(n - 1), to: today() } : null
+}
+
 export function RangePicker<T extends string | number>({
   value,
   options,

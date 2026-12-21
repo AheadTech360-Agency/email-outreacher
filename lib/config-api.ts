@@ -360,8 +360,11 @@ export const addLeads = (ws: string, id: string, leadIds: string[]) =>
   api<{ added: number; skipped: Record<string, number> }>(`/campaigns/${id}/enrollments`, { workspaceId: ws, method: "POST", body: { leadIds } })
 export const actOnEnrollment = (ws: string, id: string, action: "pause" | "resume" | "stop") =>
   api<Enrollment>(`/enrollments/${id}`, { workspaceId: ws, method: "PATCH", body: { action } })
-export const fetchActivity = (ws: string, opts: { campaignId?: string; kind?: "" | "sends" | "replies" | "problems" } = {}) =>
-  api<Activity[]>(`/own-sending/activity?kind=${opts.kind ?? ""}${opts.campaignId ? `&campaignId=${opts.campaignId}` : ""}`, { workspaceId: ws })
+export const fetchActivity = (ws: string, opts: { campaignId?: string; kind?: "" | "sends" | "replies" | "problems"; range?: DayRange | null } = {}) =>
+  api<Activity[]>(
+    `/own-sending/activity?kind=${opts.kind ?? ""}${opts.campaignId ? `&campaignId=${opts.campaignId}` : ""}${opts.range ? `&from=${opts.range.from}&to=${opts.range.to}` : ""}`,
+    { workspaceId: ws },
+  )
 
 export interface PreviewEmail {
   stepOrder: number

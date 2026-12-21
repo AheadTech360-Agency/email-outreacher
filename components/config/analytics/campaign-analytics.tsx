@@ -17,15 +17,18 @@ const RANGES: { value: CampaignRange; label: string }[] = [
   { value: "all", label: "All time" },
 ]
 
-export function CampaignAnalyticsTab({ workspaceId, campaignId }: { workspaceId: string; campaignId: string }) {
-  const [range, setRange] = useState<CampaignRange>("7d")
-  const [custom, setCustom] = useState<DayRange | null>(null)
+/** A campaign's Analytics tab. Given `shown`, the campaign page's own range picker drives it and it has none. */
+export function CampaignAnalyticsTab({ workspaceId, campaignId, shown }: { workspaceId: string; campaignId: string; shown?: { range: CampaignRange; custom: DayRange | null } }) {
+  const [ownRange, setRange] = useState<CampaignRange>("7d")
+  const [ownCustom, setCustom] = useState<DayRange | null>(null)
+  const range = shown?.range ?? ownRange
+  const custom = shown ? shown.custom : ownCustom
   const view = useApi(() => fetchCampaignAnalytics(workspaceId, campaignId, range, custom), [workspaceId, campaignId, range, custom?.from, custom?.to])
   return (
     <div className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-muted-foreground">Days are UTC days. Opens and clicks aren&apos;t tracked.</p>
-        <RangePicker value={range} options={RANGES} onChange={setRange} custom={custom} onCustom={setCustom} />
+        {!shown && <RangePicker value={range} options={RANGES} onChange={setRange} custom={custom} onCustom={setCustom} />}
       </div>
       {view.error && !view.data ? (
         <LoadError message={view.error} onRetry={view.reload} />

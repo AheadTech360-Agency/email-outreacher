@@ -9,6 +9,7 @@ import { AddLeadsDialog } from "@/components/config/add-leads-dialog"
 import { CampaignStatusPill, DryRunBanner, EnrollmentStatusPill, rate } from "@/components/config/campaign-bits"
 import { AttentionList } from "@/components/config/attention-list"
 import { CampaignAnalyticsTab } from "@/components/config/analytics/campaign-analytics"
+import { RangePicker, presetRange } from "@/components/config/analytics/range"
 import { CampaignEditor, stepLabel } from "@/components/config/campaign-editor"
 import { LoadError } from "@/components/config/load-error"
 import { Subsequences } from "@/components/config/subsequences"
@@ -30,7 +31,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
+  type CampaignRange,
   type CampaignStatus,
+  type DayRange,
   type Channel,
   type Enrollment,
   type Step,
@@ -41,6 +44,7 @@ import {
   setVariantPaused,
   errorText,
   fetchActivity,
+  fetchCampaignAnalytics,
   fetchCampaign,
   fetchEnrollments,
   fetchSendingStatus,
@@ -49,6 +53,13 @@ import {
 } from "@/lib/config-api"
 import { useSession } from "@/lib/config-session"
 import { cn } from "@/lib/utils"
+
+const PAGE_RANGES: { value: CampaignRange; label: string }[] = [
+  { value: "all", label: "All time" },
+  { value: "7d", label: "7 days" },
+  { value: "30d", label: "30 days" },
+]
+const dayText = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "")
 
@@ -70,7 +81,12 @@ function Campaign() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const enrollments = useApi(() => (workspaceId ? fetchEnrollments(workspaceId, id, page, pageSize) : Promise.resolve([])), [workspaceId, id, page, pageSize])
-  const activity = useApi(() => (workspaceId ? fetchActivity(workspaceId, { campaignId: id }) : Promise.resolve([])), [workspaceId, id])
+  // One range for the whole page: the numbers on top, Activity and Analytics. "All time" keeps the lifetime numbers.
+  const [range, setRange] = useState<CampaignRange>("all")
+  const [custom, setCustom] = useState<DayRange | null>(null)
+  const days = custom ?? presetRange(range)
+  const ranged = useApi(() => (workspaceId && days ? fetchCampaignAnalytics(workspaceId, id, range, custom) : Promise.resolve(null)), [workspaceId, id, range, custom?.from, custom?.to])
+  const activity = useApi(() => (workspaceId ? fetchActivity(workspaceId, { campaignId: id, range: days }) : Promise.resolve([])), [workspaceId, id, days?.from, days?.to])
   const status = useApi(fetchSendingStatus, [])
   const [adding, setAdding] = useState(false)
   const [confirm, setConfirm] = useState<"delete" | "archive" | null>(null)
@@ -153,14 +169,37 @@ function Campaign() {
     >
       <DryRunBanner live={live} social={social} />
 
-      <dl className={cn("mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-rule", social ? "sm:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-6")}>
-        <Stat label="Leads" value={s.leads} sub={`${s.active} in sequence`} />
-        <Stat label="Sent" value={s.sent} sub={s.dryRuns ? `${s.dryRuns} in dry run` : s.failed ? `${s.failed} failed` : undefined} />
-        <Stat label="Replied" value={s.replies} sub={rate(s.replies, s.leads)} />
-        {!social && <Stat label="Bounced" value={s.bounces} sub={rate(s.bounces, s.leads)} />}
-        {!social && <Stat label="Unsubscribed" value={s.unsubscribes} sub={rate(s.unsubscribes, s.leads)} />}
-        <Stat label="Finished" value={s.completed} sub={s.stopped ? `${s.stopped} stopped` : undefined} />
-      </dl>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[13px] text-muted-foreground">
+          {days ? `${dayText(days.from)} to ${dayText(days.to)} (UTC days). The numbers, Activity and Analytics show only these days.` : "All time."}
+        </p>
+        <RangePicker value={range} options={PAGE_RANGES} onChange={setRange} custom={custom} onCustom={setCustom} />
+      </div>
+      {days ? (
+        ranged.error && !ranged.data ? (
+          <div className="mb-6"><LoadError message={ranged.error} onRetry={ranged.reload} /></div>
+        ) : !ranged.data ? (
+          <Skeleton className="mb-6 h-[74px] w-full rounded-xl" />
+        ) : (
+          <dl className={cn("mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-rule", social ? "sm:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-6")}>
+            <Stat label="Contacted" value={ranged.data.totals.contacted} sub="leads emailed" />
+            <Stat label="Sent" value={ranged.data.totals.sent} />
+            <Stat label="Replied" value={ranged.data.totals.replied} sub={rate(ranged.data.totals.replied, ranged.data.totals.contacted)} />
+            {!social && <Stat label="Bounced" value={ranged.data.totals.bounced} sub={rate(ranged.data.totals.bounced, ranged.data.totals.sent)} />}
+            {!social && <Stat label="Unsubscribed" value={ranged.data.totals.unsubscribed} sub={rate(ranged.data.totals.unsubscribed, ranged.data.totals.contacted)} />}
+            <Stat label="Interested" value={ranged.data.totals.interested} sub={rate(ranged.data.totals.interested, ranged.data.totals.replied)} />
+          </dl>
+        )
+      ) : (
+        <dl className={cn("mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-rule", social ? "sm:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-6")}>
+          <Stat label="Leads" value={s.leads} sub={`${s.active} in sequence`} />
+          <Stat label="Sent" value={s.sent} sub={s.dryRuns ? `${s.dryRuns} in dry run` : s.failed ? `${s.failed} failed` : undefined} />
+          <Stat label="Replied" value={s.replies} sub={rate(s.replies, s.leads)} />
+          {!social && <Stat label="Bounced" value={s.bounces} sub={rate(s.bounces, s.leads)} />}
+          {!social && <Stat label="Unsubscribed" value={s.unsubscribes} sub={rate(s.unsubscribes, s.leads)} />}
+          <Stat label="Finished" value={s.completed} sub={s.stopped ? `${s.stopped} stopped` : undefined} />
+        </dl>
+      )}
 
       <Tabs value={shownTab} onValueChange={setTab}>
         <TabsList className="h-auto max-w-full flex-wrap justify-start">
@@ -217,7 +256,7 @@ function Campaign() {
         )}
 
         <TabsContent value="analytics" className="mt-4">
-          <CampaignAnalyticsTab workspaceId={workspaceId} campaignId={id} />
+          <CampaignAnalyticsTab workspaceId={workspaceId} campaignId={id} shown={{ range, custom }} />
         </TabsContent>
 
         <TabsContent value="activity" className="mt-4">
