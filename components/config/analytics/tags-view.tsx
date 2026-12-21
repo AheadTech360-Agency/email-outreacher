@@ -5,7 +5,7 @@
 import Link from "next/link"
 import { LoadError } from "@/components/config/load-error"
 import { Skeleton } from "@/components/ui/skeleton"
-import { type AnalyticsTag, type DashboardDays, type TagCount, fetchTagsAnalytics, useApi } from "@/lib/config-api"
+import { type AnalyticsTag, type DashboardDays, type DayRange, type TagCount, fetchTagsAnalytics, useApi } from "@/lib/config-api"
 import { useSession } from "@/lib/config-session"
 
 const TAG_NAME: Record<AnalyticsTag, string> = {
@@ -16,8 +16,8 @@ const TAG_NAME: Record<AnalyticsTag, string> = {
   unsubscribe: "Unsubscribe",
 }
 
-export function TagsViewPanel({ workspaceId, days }: { workspaceId: string; days: DashboardDays }) {
-  const view = useApi(() => fetchTagsAnalytics(workspaceId, days), [workspaceId, days])
+export function TagsViewPanel({ workspaceId, days, custom }: { workspaceId: string; days: DashboardDays; custom?: DayRange | null }) {
+  const view = useApi(() => fetchTagsAnalytics(workspaceId, days, custom), [workspaceId, days, custom?.from, custom?.to])
   if (view.error && !view.data) return <LoadError message={view.error} onRetry={view.reload} />
   if (!view.data) return <Skeleton className="h-64 w-full rounded-xl" />
   return (

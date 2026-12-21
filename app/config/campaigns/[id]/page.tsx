@@ -13,6 +13,7 @@ import { CampaignEditor, stepLabel } from "@/components/config/campaign-editor"
 import { LoadError } from "@/components/config/load-error"
 import { Subsequences } from "@/components/config/subsequences"
 import { PreviewDialog } from "@/components/config/preview-dialog"
+import { Pager } from "@/components/pager"
 import { Page } from "@/components/config/shell"
 import {
   AlertDialog,
@@ -66,7 +67,9 @@ function Campaign() {
   const router = useRouter()
   const manager = canManage(me?.role)
   const campaign = useApi(() => (workspaceId ? fetchCampaign(workspaceId, id) : Promise.resolve(null)), [workspaceId, id])
-  const enrollments = useApi(() => (workspaceId ? fetchEnrollments(workspaceId, id) : Promise.resolve([])), [workspaceId, id])
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
+  const enrollments = useApi(() => (workspaceId ? fetchEnrollments(workspaceId, id, page, pageSize) : Promise.resolve([])), [workspaceId, id, page, pageSize])
   const activity = useApi(() => (workspaceId ? fetchActivity(workspaceId, { campaignId: id }) : Promise.resolve([])), [workspaceId, id])
   const status = useApi(fetchSendingStatus, [])
   const [adding, setAdding] = useState(false)
@@ -172,6 +175,11 @@ function Campaign() {
         <TabsContent value="leads" className="mt-4">
           <LeadsTable wsId={workspaceId} rows={enrollments.data} error={enrollments.error} manager={manager} steps={c.steps} channel={c.channel}
                       onChanged={refresh} onAdd={() => setAdding(true)} archived={c.status === "archived"} />
+          {s.leads > 25 && (
+            <div className="mt-3">
+              <Pager page={page} pageSize={pageSize} total={s.leads} onPage={setPage} onPageSize={(n) => (setPageSize(n), setPage(1))} />
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="emails" className="mt-4">

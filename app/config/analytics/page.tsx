@@ -14,7 +14,7 @@ import { LoadError } from "@/components/config/load-error"
 import { Page } from "@/components/config/shell"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { type CampaignStatus, type DashboardDays, type Overview, fetchOverview, share, useApi } from "@/lib/config-api"
+import { type CampaignStatus, type DashboardDays, type DayRange, type Overview, fetchOverview, share, useApi } from "@/lib/config-api"
 import { useSession } from "@/lib/config-session"
 
 export default function AnalyticsPage() {
@@ -38,12 +38,13 @@ function Analytics() {
   const pathname = usePathname()
   const view = params.get("view") === "tags" ? "tags" : "dashboard"
   const [days, setDays] = useState<DashboardDays>(7)
+  const [custom, setCustom] = useState<DayRange | null>(null)
 
   return (
     <Page
       title="Analytics"
       description="How your campaigns are doing. Days are UTC days, today included. Opens and clicks aren't tracked, so they never show here."
-      actions={<RangePicker value={days} options={DAYS} onChange={setDays} />}
+      actions={<RangePicker value={days} options={DAYS} onChange={setDays} custom={custom} onCustom={setCustom} />}
     >
       <Tabs value={view} onValueChange={(v) => router.replace(v === "tags" ? `${pathname}?view=tags` : pathname, { scroll: false })} className="mb-5">
         <TabsList>
@@ -51,13 +52,13 @@ function Analytics() {
           <TabsTrigger value="tags">Tags</TabsTrigger>
         </TabsList>
       </Tabs>
-      {workspaceId && (view === "tags" ? <TagsViewPanel workspaceId={workspaceId} days={days} /> : <Dashboard workspaceId={workspaceId} days={days} />)}
+      {workspaceId && (view === "tags" ? <TagsViewPanel workspaceId={workspaceId} days={days} custom={custom} /> : <Dashboard workspaceId={workspaceId} days={days} custom={custom} />)}
     </Page>
   )
 }
 
-function Dashboard({ workspaceId, days }: { workspaceId: string; days: DashboardDays }) {
-  const overview = useApi(() => fetchOverview(workspaceId, days), [workspaceId, days])
+function Dashboard({ workspaceId, days, custom }: { workspaceId: string; days: DashboardDays; custom: DayRange | null }) {
+  const overview = useApi(() => fetchOverview(workspaceId, days, custom), [workspaceId, days, custom?.from, custom?.to])
   if (overview.error && !overview.data) return <LoadError message={overview.error} onRetry={overview.reload} />
   if (!overview.data) {
     return (

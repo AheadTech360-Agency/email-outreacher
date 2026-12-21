@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react"
 import { Archive, ArchiveRestore, ArrowLeft, Forward, Mail, Paperclip, ShieldOff, UserX } from "lucide-react"
 import { toast } from "sonner"
 import { AnswerBox } from "@/components/config/inbox/answer-box"
+import { EmailFrame, EmailText } from "@/components/config/inbox/email-body"
 import { ForwardDialog } from "@/components/config/inbox/forward-dialog"
 import { TagMenu } from "@/components/config/inbox/tag-menu"
 import { LoadError } from "@/components/config/load-error"
@@ -236,8 +237,10 @@ function MessageCard({ message: m, leadName, canForward, onForward }: { message:
           {m.note && <p className="whitespace-pre-wrap text-foreground">{m.note}</p>}
           {m.listed && <p>That address is on the do-not-contact list; it was sent anyway, as it isn&apos;t outreach.</p>}
         </div>
+      ) : m.html ? (
+        <EmailFrame html={m.html} title={m.subject || "Email"} />
       ) : (
-        <p className="text-[13.5px] leading-relaxed break-words whitespace-pre-wrap">{m.body}</p>
+        <EmailText text={m.body} className="text-[13.5px] leading-relaxed break-words whitespace-pre-wrap" />
       )}
       {(!m.fullTextKept || m.truncated || m.attachments) && (
         <ul className="space-y-0.5 text-[12px] text-muted-foreground">
@@ -252,7 +255,7 @@ function MessageCard({ message: m, leadName, canForward, onForward }: { message:
         </ul>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        {m.quoted && (
+        {m.quoted && !m.html && (
           <Button variant="ghost" size="sm" className="-ml-2 h-7 px-2 text-[12px]" aria-expanded={quoted} onClick={() => setQuoted((q) => !q)}>
             {quoted ? "Hide quoted text" : "Show quoted text"}
           </Button>
@@ -263,8 +266,10 @@ function MessageCard({ message: m, leadName, canForward, onForward }: { message:
           </Button>
         )}
       </div>
-      {m.quoted && quoted && (
-        <blockquote className="border-l-2 pl-3 text-[12.5px] whitespace-pre-wrap text-muted-foreground">{m.quoted}</blockquote>
+      {m.quoted && quoted && !m.html && (
+        <blockquote className="border-l-2 pl-3 text-[12.5px] whitespace-pre-wrap text-muted-foreground">
+          <EmailText text={m.quoted} />
+        </blockquote>
       )}
     </article>
   )

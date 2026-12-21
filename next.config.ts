@@ -11,7 +11,8 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data:",
+  // https: so a received email in the Master Inbox shows its pictures, as a mail client does (scripts stay off).
+  "img-src 'self' blob: data: https:",
   "font-src 'self'",
   `connect-src 'self'${supabase ? ` ${supabase} ${supabase.replace(/^https:/, "wss:")}` : ""}${isDev ? " ws:" : ""}`,
   "object-src 'none'",

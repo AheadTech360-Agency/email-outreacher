@@ -312,7 +312,7 @@ export interface Candidate {
   profileUrl: string | null
 }
 
-export type ActivityKind = "sent" | "dry_run" | "failed" | "skipped" | "reply" | "bounce" | "unsubscribe" | "auto_reply"
+export type ActivityKind = "sent" | "dry_run" | "failed" | "skipped" | "reply" | "bounce" | "unsubscribe" | "auto_reply" | "deferred"
 
 export interface Activity {
   id: string
@@ -352,7 +352,8 @@ export const editCampaign = (ws: string, id: string, body: CampaignInput) =>
 export const setCampaignStatus = (ws: string, id: string, status: CampaignStatus) =>
   api<Campaign>(`/campaigns/${id}/status`, { workspaceId: ws, method: "PATCH", body: { status } })
 export const deleteCampaign = (ws: string, id: string) => api<void>(`/campaigns/${id}`, { workspaceId: ws, method: "DELETE" })
-export const fetchEnrollments = (ws: string, id: string) => api<Enrollment[]>(`/campaigns/${id}/enrollments`, { workspaceId: ws })
+export const fetchEnrollments = (ws: string, id: string, page = 1, pageSize = 2000) =>
+  api<Enrollment[]>(`/campaigns/${id}/enrollments?limit=${pageSize}&offset=${(page - 1) * pageSize}`, { workspaceId: ws })
 export const fetchCandidates = (ws: string, id: string, q: string, approvedOnly: boolean, icpOnly = true) =>
   api<Candidate[]>(`/campaigns/${id}/candidates?q=${encodeURIComponent(q)}&approvedOnly=${approvedOnly}&icpOnly=${icpOnly}`, { workspaceId: ws })
 export const addLeads = (ws: string, id: string, leadIds: string[]) =>
@@ -615,6 +616,7 @@ export interface InboxMessage {
   listed: boolean
   variant?: string | null
   subsequence?: string | null
+  html?: string | null // a received email as it looks in a mail client; null for older ones
 }
 
 export interface ConversationDetail {
@@ -755,6 +757,10 @@ export interface OverviewCampaignRow {
 
 export type DashboardDays = 7 | 14 | 30
 
+/** A range the person picked: UTC days, YYYY-MM-DD, both included. */
+export type DayRange = { from: string; to: string }
+const spanQuery = (r?: DayRange | null) => (r ? `&from=${r.from}&to=${r.to}` : "")
+
 export interface Overview {
   range: { days: DashboardDays; from: string; to: string }
   totals: AnalyticsTotals
@@ -762,7 +768,7 @@ export interface Overview {
   campaigns: OverviewCampaignRow[]
 }
 
-export type CampaignRange = "7d" | "30d" | "all"
+export type CampaignRange = "7d" | "30d" | "all" | "custom"
 
 export interface StepResult {
   kind: "step" | "subsequence"
@@ -831,12 +837,12 @@ export interface TagsView {
   byCampaign: { campaignId: string; campaign: string; tags: TagCount[] }[]
 }
 
-export const fetchOverview = (ws: string, days: DashboardDays) =>
-  api<Overview>(`/analytics/overview?days=${days}`, { workspaceId: ws, fresh: true })
-export const fetchCampaignAnalytics = (ws: string, campaignId: string, range: CampaignRange) =>
-  api<CampaignAnalytics>(`/analytics/campaigns/${campaignId}?range=${range}`, { workspaceId: ws, fresh: true })
-export const fetchTagsAnalytics = (ws: string, days: DashboardDays) =>
-  api<TagsView>(`/analytics/tags?days=${days}`, { workspaceId: ws, fresh: true })
+export const fetchOverview = (ws: string, days: DashboardDays, custom?: DayRange | null) =>
+  api<Overview>(`/analytics/overview?days=${days}${spanQuery(custom)}`, { workspaceId: ws, fresh: true })
+export const fetchCampaignAnalytics = (ws: string, campaignId: string, range: CampaignRange, custom?: DayRange | null) =>
+  api<CampaignAnalytics>(`/analytics/campaigns/${campaignId}?range=${range === "custom" ? "7d" : range}${spanQuery(custom)}`, { workspaceId: ws, fresh: true })
+export const fetchTagsAnalytics = (ws: string, days: DashboardDays, custom?: DayRange | null) =>
+  api<TagsView>(`/analytics/tags?days=${days}${spanQuery(custom)}`, { workspaceId: ws, fresh: true })
 
 /** A share as a whole percent, or "–" when there's nothing to divide by. */
 export function share(part: number, whole: number): string {

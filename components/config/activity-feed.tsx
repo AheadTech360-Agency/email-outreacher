@@ -1,6 +1,6 @@
 "use client"
 
-import { Ban, CircleAlert, CornerDownLeft, FlaskConical, MailX, Moon, Send, SkipForward, type LucideIcon } from "lucide-react"
+import { Ban, CircleAlert, Clock, CornerDownLeft, FlaskConical, MailX, Moon, Send, SkipForward, type LucideIcon } from "lucide-react"
 import type { Activity, ActivityKind } from "@/lib/config-api"
 import { cn } from "@/lib/utils"
 
@@ -13,7 +13,11 @@ const LOOK: Record<ActivityKind, { label: string; icon: LucideIcon; tone: string
   bounce: { label: "Bounced", icon: MailX, tone: "text-negative" },
   unsubscribe: { label: "Unsubscribed", icon: Ban, tone: "text-warning" },
   auto_reply: { label: "Auto-reply", icon: Moon, tone: "text-muted-foreground" },
+  // A delay notice (4.x.x): the receiving server will keep trying. Not a bounce.
+  deferred: { label: "Delivery delayed", icon: Clock, tone: "text-warning" },
 }
+// A kind added on the server before this page knows it: shown plainly, never a broken page.
+const OTHER = { label: "Event", icon: CircleAlert, tone: "text-muted-foreground" }
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 
@@ -23,7 +27,7 @@ export function ActivityFeed({ items, showCampaign = true, empty }: { items: Act
   return (
     <ol className="divide-y divide-rule">
       {items.map((a) => {
-        const look = LOOK[a.kind]
+        const look = LOOK[a.kind] ?? OTHER
         const Icon = look.icon
         return (
           <li key={`${a.kind}-${a.id}`} className="flex gap-3 px-5 py-3.5">

@@ -9,7 +9,7 @@ import { RangePicker, dayLabel } from "@/components/config/analytics/range"
 import { StatTile } from "@/components/config/analytics/stat-tile"
 import { LoadError } from "@/components/config/load-error"
 import { Skeleton } from "@/components/ui/skeleton"
-import { type CampaignAnalytics, type CampaignRange, type VariantResult, fetchCampaignAnalytics, share, useApi } from "@/lib/config-api"
+import { type CampaignAnalytics, type CampaignRange, type DayRange, type VariantResult, fetchCampaignAnalytics, share, useApi } from "@/lib/config-api"
 
 const RANGES: { value: CampaignRange; label: string }[] = [
   { value: "7d", label: "7 days" },
@@ -19,12 +19,13 @@ const RANGES: { value: CampaignRange; label: string }[] = [
 
 export function CampaignAnalyticsTab({ workspaceId, campaignId }: { workspaceId: string; campaignId: string }) {
   const [range, setRange] = useState<CampaignRange>("7d")
-  const view = useApi(() => fetchCampaignAnalytics(workspaceId, campaignId, range), [workspaceId, campaignId, range])
+  const [custom, setCustom] = useState<DayRange | null>(null)
+  const view = useApi(() => fetchCampaignAnalytics(workspaceId, campaignId, range, custom), [workspaceId, campaignId, range, custom?.from, custom?.to])
   return (
     <div className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-muted-foreground">Days are UTC days. Opens and clicks aren&apos;t tracked.</p>
-        <RangePicker value={range} options={RANGES} onChange={setRange} />
+        <RangePicker value={range} options={RANGES} onChange={setRange} custom={custom} onCustom={setCustom} />
       </div>
       {view.error && !view.data ? (
         <LoadError message={view.error} onRetry={view.reload} />
